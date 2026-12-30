@@ -32,6 +32,10 @@ public class Settings
     public string TelegramOwnerName { get; set; } = "";
     public bool TelegramTasks { get; set; } = true;
     public bool TelegramSteps { get; set; } = true;
+    /// <summary>Xong mỗi dự án thì họp rút kinh nghiệm và tự sửa quy trình, nhân sự.</summary>
+    public bool Improve { get; set; } = true;
+    /// <summary>Tự tải bản mới của app từ GitHub Releases.</summary>
+    public bool AutoUpdate { get; set; } = true;
 
     public static Settings Load()
     {

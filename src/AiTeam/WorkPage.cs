@@ -136,7 +136,7 @@ public partial class MainWindow
             if (notes.Count > 0) AddStage("Lưu ý", string.Join("\n", notes));
             StatusText.Text = company ? "Công ty đang làm việc…" : "Nhóm đang làm việc…";
 
-            var options = new TeamOptions(mode, builder, ready, RoundsBox.SelectedIndex, _s.Models, null, _catalog, ParallelBox.SelectedIndex + 1, dossier, _leaves);
+            var options = new TeamOptions(mode, builder, ready, RoundsBox.SelectedIndex, _s.Models, null, _catalog, ParallelBox.SelectedIndex + 1, dossier, _leaves, _book, _s.Improve);
             team = new TeamRunner(_runner,
                 (k, ev) => { if (!company) Dispatcher.BeginInvoke(() => AddLive(k, ev)); },
                 (t, b) =>

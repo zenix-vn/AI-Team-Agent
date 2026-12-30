@@ -7,7 +7,8 @@ namespace AiTeam.Core;
 public enum TeamMode { Company, AskAll, Single }
 
 /// <summary>Builder, Level null nghĩa là để app tự chọn (chỉ dùng ngoài chế độ công ty). Models là model người dùng ép dùng cho từng AI.
-/// MaxParallel: số nhân viên làm cùng lúc. Leaves: sổ nghỉ dùng chung giữa các lượt. Dossier: mô tả dự án từ lần trước, nếu có.</summary>
+/// MaxParallel: số nhân viên làm cùng lúc. Leaves: sổ nghỉ dùng chung giữa các lượt. Dossier: mô tả dự án từ lần trước, nếu có.
+/// Handbook: kinh nghiệm của công ty, đưa vào lời giao việc. Improve: xong dự án thì họp rút kinh nghiệm và tự sửa.</summary>
 public record TeamOptions(
     TeamMode Mode,
     AgentKind? Builder,
@@ -18,7 +19,9 @@ public record TeamOptions(
     ModelCatalog? Catalog = null,
     int MaxParallel = 4,
     string? Dossier = null,
-    LeaveBook? Leaves = null);
+    LeaveBook? Leaves = null,
+    Handbook? Handbook = null,
+    bool Improve = true);
 
 /// <summary>Approved: mọi reviewer trả lời được đều đạt. NotApproved: hết vòng sửa mà còn góp ý. NotReviewed: không có ai review.</summary>
 public enum Outcome { Answered, Approved, NotApproved, NotReviewed, Failed }

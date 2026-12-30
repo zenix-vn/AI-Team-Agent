@@ -201,6 +201,23 @@ public class ModelCatalog
     /// <summary>Model không còn trong danh sách của CLI thì để CLI tự chọn.</summary>
     public Pick Usable(AgentKind agent, Pick pick) => IsAvailable(agent, pick) ? pick : new Pick(null, null);
 
+    /// <summary>Đổi mọi vị trí đang dùng một model sang model khác. Chỉ đổi người giữ vị trí; nhiệm vụ, quyền và người làm thay giữ nguyên. Trả về các vị trí đã đổi.</summary>
+    public List<Staff> Replace(AgentKind agent, string? model, AgentKind toAgent, string toModel)
+    {
+        var changed = new List<Staff>();
+        for (var i = 0; i < Staff.Count; i++)
+        {
+            var s = Staff[i];
+            // Chỉ Codex tạo được ảnh nên họa sĩ không sang hãng khác.
+            if (s.Agent != agent || model != null && s.Model != model || s.Id == "artist" && toAgent != AgentKind.Codex) continue;
+            var effort = new[] { s.Effort, "medium", "high", "low" }.FirstOrDefault(x => Usable(toAgent, new(toModel, x)).Model != null) ?? s.Effort;
+            if (s.Agent == toAgent && s.Model == toModel) continue;
+            Staff[i] = s with { Agent = toAgent, Model = toModel, Effort = effort };
+            changed.Add(Staff[i]);
+        }
+        return changed;
+    }
+
     public Staff? Find(string? id) => Staff.FirstOrDefault(s => s.Id.Equals(id?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     bool IsAvailable(AgentKind agent, Pick p) =>

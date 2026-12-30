@@ -17,7 +17,7 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 **Tính năng và trạng thái theo báo cáo hiện tại:**
 
 - [x] Danh sách dự án: đăng ký, nhập, tạo mới và clone dự án.
-- [x] Giao diện điều hướng mới, tám trang: Tổng quan, Dự án, Làm việc, Git, Thiết kế, Lịch sử, Nhân sự, Cài đặt; có giao diện sáng/tối lưu theo cài đặt.
+- [x] Giao diện điều hướng mới, ban đầu tám trang: Tổng quan, Dự án, Làm việc, Git, Thiết kế, Lịch sử, Nhân sự, Cài đặt; có giao diện sáng/tối lưu theo cài đặt.
 - [x] Git cục bộ: trạng thái, diff, lịch sử commit, nhánh, commit, fetch, pull và push có xác nhận đích.
 - [x] GitHub qua GitHub CLI: trạng thái đăng nhập, danh sách PR/issue, tạo PR và tạo kho.
 - [x] Lịch sử lượt chạy, chi phí ước tính và khôi phục bản chờ theo dự án.
@@ -44,7 +44,15 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 
 **Rủi ro:** hành vi GitHub phụ thuộc `gh`, đăng nhập, quyền repo và mạng; tạo ảnh phụ thuộc khả năng của CLI/model; UI mới chưa được kiểm tra đầy đủ về khả năng truy cập và hiển thị.
 
-## 0.3 — Năng suất
+## 0.3 — Công ty tự hoàn thiện và năng suất
+
+**Đã có trong 0.3.0:**
+
+- [x] Sổ tay công ty: bản sắc, kinh nghiệm theo bước và vị trí, kết quả dự án, thành tích từng model.
+- [x] Họp rút kinh nghiệm sau dự án; công ty tự sửa quy tắc và nhân sự trong giới hạn, có bằng chứng và hoàn tác được.
+- [x] Kế thừa: thay AI hoặc model ở mọi vị trí một lần, người mới nhận bàn giao từ sổ tay.
+- [x] App tự cập nhật từ GitHub Releases, có kiểm tra SHA-256.
+- [ ] Đo xem kinh nghiệm có làm các dự án sau tốt hơn, rẻ hơn không.
 
 **Mục tiêu:** giúp người dùng điều hành nhiều đầu việc mà vẫn kiểm soát được tài nguyên và thay đổi.
 
@@ -68,7 +76,7 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 
 **Mục tiêu:** đóng gói AI-Team thành sản phẩm desktop có thể cài đặt và cập nhật đáng tin cậy.
 
-**Tính năng dự kiến:** bộ cài; ký số; tự cập nhật; giao diện tiếng Anh; kiểm thử giao diện tự động; chuyển sang phiên bản .NET LTS còn được hỗ trợ tại thời điểm phát hành.
+**Tính năng dự kiến:** bộ cài; ký số; giao diện tiếng Anh; kiểm thử giao diện tự động; chuyển sang phiên bản .NET LTS còn được hỗ trợ tại thời điểm phát hành.
 
 **Tiêu chí hoàn thành:** cài, nâng cấp và gỡ cài đặt được kiểm chứng; bản phát hành được ký; cập nhật có kiểm tra tính toàn vẹn và có thể khôi phục khi lỗi; luồng chính được kiểm thử giao diện; cả tiếng Việt và tiếng Anh được rà soát.
 

@@ -27,6 +27,7 @@
           <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_palette.png" Content="Thiết kế" Checked="Navigate_Checked"/>
           <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_history.png" Content="Lịch sử" Checked="Navigate_Checked"/>
           <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_people.png" Content="Nhân sự" Checked="Navigate_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_trophy.png" Content="Sổ tay" Checked="Navigate_Checked"/>
           <RadioButton x:Name="SettingsNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_gear.png" Content="Cài đặt" Checked="Navigate_Checked"/>
         </StackPanel>
       </DockPanel>
@@ -212,6 +213,8 @@
         <views:StaffView x:Name="StaffHost" Visibility="Collapsed" IsVisibleChanged="StaffVisible">
           <ContentControl x:Name="LeavePage" Focusable="False"/>
         </views:StaffView>
+
+        <views:HandbookView x:Name="HandbookHost" Visibility="Collapsed" IsVisibleChanged="HandbookVisible"/>
 
         <views:SettingsView x:Name="SettingsHost" Visibility="Collapsed" IsVisibleChanged="SettingsVisible">
           <views:SettingsView.Resources>

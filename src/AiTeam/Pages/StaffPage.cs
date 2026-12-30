@@ -44,7 +44,7 @@ public partial class MainWindow
     }
 
     FrameworkElement StaffPage() => Ui.Page("Nhân sự", "Chọn một nhân viên để chỉnh nhiệm vụ và người làm thay.",
-        Ui.Menu("Quản lý nhân sự", ("Nạp lại cấu hình", async () => await LoadCatalog()), ("Mở file cấu hình", OpenCatalog), ("Đưa tất cả về mặc định", ResetStaff)),
+        Ui.Menu("Quản lý nhân sự", ("Thay AI hoặc model…", ReplaceAi), ("Nạp lại cấu hình", async () => await LoadCatalog()), ("Mở file cấu hình", OpenCatalog), ("Đưa tất cả về mặc định", ResetStaff)),
         Ui.Stack(20, LeavePage, _staffBody));
 
     void ShowStaff()

@@ -71,7 +71,7 @@ public partial class MainWindow
                 2 => WorkflowPreferences(),
                 TelegramCategory => TelegramPreferences(),
                 4 => StoragePreferences(),
-                _ => Ui.Stack(0, AboutTeam())
+                _ => AboutTeam()
             });
         }
         if (_preferences.Parent is Panel old) old.Children.Remove(_preferences);
@@ -212,15 +212,17 @@ public partial class MainWindow
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
-    static FrameworkElement AboutTeam()
+    const int AboutCategory = 5;
+
+    FrameworkElement AboutTeam()
     {
         var assembly = typeof(MainWindow).Assembly;
         var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
             ?? assembly.GetName().Version?.ToString();
-        const string url = "https://github.com/zenix-vn/AI-Team-Agent";
-        return Ui.Card(Ui.Stack(16, Ui.Row(12, Ui.Picture("icon_home.png", 64), Ui.Stack(4, Ui.Heading("AI Team", 24), Ui.Muted("Phiên bản " + version))),
+        const string url = "https://github.com/" + Repository;
+        return Ui.Stack(12, Ui.Card(Ui.Stack(16, Ui.Row(12, Ui.Picture("icon_home.png", 64), Ui.Stack(4, Ui.Heading("AI Team", 24), Ui.Muted("Phiên bản " + version))),
             Ui.Text("Claude, ChatGPT và Gemini cùng phân tích, thiết kế và phát triển phần mềm theo yêu cầu của bạn."),
             Ui.Line(), Ui.Split(Ui.Text("Giấy phép MIT"), Ui.Button("Xem trên GitHub", () =>
-                OpenLocation(url), "LinkButton"))));
+                OpenLocation(url), "LinkButton")))), UpdateCard());
     }
 }

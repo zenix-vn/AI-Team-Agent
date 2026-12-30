@@ -9,4 +9,5 @@ public class WorkView : UserControl { }
 public class GitView : UserControl { }
 public class HistoryView : UserControl { }
 public class StaffView : UserControl { }
+public class HandbookView : UserControl { }
 public class SettingsView : UserControl { }

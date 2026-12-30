@@ -43,12 +43,17 @@ public partial class TeamRunner
         readonly Dictionary<string, Answer> _led = [];
         string _acting = "";
         (Staff Staff, Answer Answer, string Person)? _analystAnswer;
+        // Cho cuộc họp rút kinh nghiệm cuối dự án.
+        readonly List<string> _feedback = [];
+        Level _level = Level.Medium;
 
         string NextId(string prefix) => prefix + (board.Current!.Jobs.Count(j => j.Id.StartsWith(prefix, StringComparison.Ordinal)) + 1);
 
         public async Task<TeamResult> RunAsync()
         {
             _request = task;
+            if (o.Handbook?.Settle(_catalog.Staff.Where(s => o.Available.Contains(s.Agent)).Select(s => (s, PickFor(s, o)))) is { Count: > 0 } taken)
+                team.Say("Bàn giao vị trí", string.Join("\n", taken.Select(p => $"- {_catalog.Find(p.Staff)?.Title}: {CliLocator.Name(p.Agent)} {p.Model} tiếp quản từ {p.Before}")) + "\nQuy trình và kinh nghiệm của công ty giữ nguyên, người mới đọc sổ tay rồi làm tiếp.");
             if (ws.Isolated) await ws.CloseDesksAsync();
             WorkPlan plan;
             if (ws.Unresolved.Count > 0)
@@ -144,6 +149,7 @@ public partial class TeamRunner
                     return _unfinished.Count > 0 ? new(Outcome.Failed, $"Không ai làm được việc \"{_unfinished[0].Title}\"." + Away())
                         : new(Outcome.Answered, "Đã xong phần nghiên cứu, không có việc sửa file.");
             }
+            _level = plan.Level;
             return await AcceptAsync(plan);
         }
 
@@ -169,7 +175,11 @@ public partial class TeamRunner
         /// <summary>Những bước cần khách, bỏ qua khi khách không yêu cầu trình duyệt.</summary>
         CompanyStage[] Gates => team.Approval == null ? [CompanyStage.Approval, CompanyStage.DesignApproval, CompanyStage.ClientReview] : [];
 
-        void Remember(string when, string feedback) => _request += $"\n\nGÓP Ý CỦA CHỦ ĐẦU TƯ {when} (ưu tiên hơn ý cũ):\n{feedback}";
+        void Remember(string when, string feedback)
+        {
+            _request += $"\n\nGÓP Ý CỦA CHỦ ĐẦU TƯ {when} (ưu tiên hơn ý cũ):\n{feedback}";
+            _feedback.Add($"{when}: {feedback}");
+        }
 
         /// <summary>Giám đốc nhận yêu cầu hoặc góp ý của khách và dặn phòng phân tích. Không có lời dặn thì phòng phân tích vẫn làm được.</summary>
         async Task<string> ReceiveAsync(string? feedback)
@@ -429,7 +439,7 @@ public partial class TeamRunner
 
         /// <summary>Patient: người duy nhất làm được việc này đang nghỉ thì chờ họ một lát.</summary>
         async Task<(Staff Staff, Answer Answer, string Person)?> AssignAsync(string job, IEnumerable<Staff> chain, string prompt, Workspace at,
-            Access access, Resume? resume = null, bool patient = true)
+            Access access, Resume? resume = null, bool patient = true, bool wait = true)
         {
             var people = chain.ToList();
             var owner = people.FirstOrDefault() ?? resume?.Desk.Staff;
@@ -446,7 +456,7 @@ public partial class TeamRunner
                     CoverFor = s == owner ? "" : owner?.Title ?? ""
                 });
                 Answer a;
-                try { a = await team.Call($"{title} ({person}, {s.Title})", s.Agent, pick, text, at, access, o, ct, session, Watch(job, at)); }
+                try { a = await team.Call($"{title} ({person}, {s.Title})", s.Agent, pick, text + Experience(job, s, pick, owner), at, access, o, ct, session, Watch(job, at)); }
                 finally
                 {
                     board.Release(person);
@@ -483,7 +493,7 @@ public partial class TeamRunner
                     if (await Try(s, PickFor(s, o), prompt + handover, null, null) is { } done) return done;
                     if (Off(s) == null) failed.Add(s);
                 }
-            } while (await WaitAsync(job, people.Where(s => !failed.Contains(s)).ToList(), patient, since));
+            } while (wait && await WaitAsync(job, people.Where(s => !failed.Contains(s)).ToList(), patient, since));
             if (people.Any(s => Off(s) != null))
                 board.Update(job, j => j with { State = JobState.Failed, Activity = "", Report = "Không có ai làm được việc này lúc này." + Away() });
             return null;
@@ -511,7 +521,7 @@ public partial class TeamRunner
                 if (now != "") board.Update(job, j => j.Active ? j with { Activity = now } : j);
             };
             // Phân tích, kế hoạch và nghiệm thu trả lời bằng JSON, đọc dở dang thì khó hiểu.
-            static bool Structured(string id) => id[0] is 'P' or 'N' or 'D' or 'V';
+            static bool Structured(string id) => id[0] is 'P' or 'N' or 'D' or 'V' or 'H';
         }
 
         static string LastLine(string t) => t.Split('\n').Select(l => l.Trim(' ', '#', '*', '\r')).LastOrDefault(l => l != "") ?? "";
@@ -989,6 +999,81 @@ public partial class TeamRunner
         }
 
         Staff Boss => _catalog.Staff[0];
+
+        // ---- Rút kinh nghiệm ----
+
+        /// <summary>Kinh nghiệm hợp với bước và người đang nhận việc.</summary>
+        string Experience(string job, Staff s, Pick pick, Staff? owner) => o.Handbook == null || job[0] == 'H' || board.Current!.Stage == CompanyStage.Reception ? "" : o.Handbook.For(job[0] switch
+        {
+            'K' => "review", 'V' => "test", 'N' or 'D' => "accept",
+            'C' => s.Id == "tester" ? "test" : s.Dept == "Phòng Thiết kế" ? "design" : "planning",
+            'P' => board.Current.Stage == CompanyStage.Intake ? "analysis" : "planning",
+            _ => board.Current.Stage switch { CompanyStage.Design => "design", CompanyStage.Slicing => "slice", _ => "build" }
+        }, s.Id, pick.Model, owner == s ? null : owner?.Id);
+
+        /// <summary>Xong dự án: ghi kết quả vào sổ tay, rồi giám đốc họp rút kinh nghiệm và sửa quy trình, nhân sự. Hỏng ở đây không ảnh hưởng tới sản phẩm.</summary>
+        public async Task ImproveAsync(TeamResult r)
+        {
+            if (o.Handbook is not { } book || task == "" || r.Outcome == Outcome.Answered || board.Current is not { } b || b.Jobs.All(j => !j.Planned)) return;
+            var id = "";
+            try
+            {
+                var failed = b.Jobs.Where(j => j.State is JobState.Failed or JobState.Blocked).ToList();
+                var score = new ProjectScore(DateTimeOffset.Now, Path.GetFileName(ws.ProjectDir), b.Brief?.Name is { Length: > 0 } name ? name : Path.GetFileName(ws.ProjectDir), _level, r.Outcome,
+                    TimeSpan.FromTicks(b.Jobs.Sum(j => j.Worked.Ticks)), team.EstimatedUsd, _fixRound, _feedback.Count, b.Tests.Count(t => t.Ok), b.Tests.Count, failed.Count, b.Jobs.Count(j => j.CoverFor != ""), book.Active);
+                book.Count(b.Jobs);
+                var past = book.ToText();
+                book.Record(score);
+                // Việc nhỏ trôi chảy thì không có gì để học, khỏi tốn một lượt gọi.
+                var smooth = _level == Level.Easy && r.Outcome == Outcome.Approved && _fixRound == 0 && _feedback.Count == 0 && failed.Count == 0;
+                var people = Chain(Boss).Where(s => Off(s) == null).ToList();
+                if (!o.Improve || smooth || people.Count == 0) return;
+
+                id = NextId("H");
+                board.Add(NewJob(id, "Họp rút kinh nghiệm", Boss));
+                var prompt = "Dự án vừa kết thúc. Với tư cách Giám đốc kỹ thuật, hãy chủ trì họp rút kinh nghiệm để công ty làm các dự án SAU tốt hơn, rẻ hơn. Chỉ dựa vào số liệu dưới đây và những gì bạn đã biết; đừng đọc lại project, không sửa file.\n\n" +
+                    "CÁCH LÀM:\n" +
+                    "- Tìm nguyên nhân gốc của những chỗ phải làm lại: việc hỏng, vòng sửa, lỗi kiểm thử, góp ý của khách, người không hợp việc, tốn quá nhiều so với kết quả.\n" +
+                    "- So với các dự án trước: thay đổi nào của công ty không giúp ích hoặc gây hại thì ghi mã vào undo. Một dự án chưa đủ kết luận thì để nguyên.\n" +
+                    "- Chỉ đề xuất điều dùng được cho nhiều dự án khác nhau. Không ghi tên khách, tên dự án, tên file, đường dẫn, địa chỉ web hay nội dung riêng của dự án này.\n" +
+                    "- Công ty phải sống lâu hơn từng AI: vị trí có thể đổi sang hãng hoặc model khác bất cứ lúc nào. Vì vậy viết kinh nghiệm theo công việc và vị trí để người mới đọc là làm được, không nhắc tên AI. " +
+                    "Chỉ khi đó là tật riêng của một model thì mới điền model (đúng tên model); quy tắc ấy tự thôi áp dụng khi đổi model.\n" +
+                    "- Điều khách thích hoặc không thích, dùng được cho dự án sau, thì ghi vào target client.\n" +
+                    "- Mọi mục phải có why là bằng chứng cụ thể trong số liệu. Dự án trôi chảy thì để các danh sách rỗng, đừng bịa ra việc để sửa.\n" +
+                    $"- rules: tối đa {Handbook.MaxRuleEdits} mục, mỗi quy tắc một câu làm theo được ngay, dưới {Handbook.MaxText} ký tự. op là add, edit hoặc remove (edit và remove cần id). " +
+                    $"target là một bước ({string.Join(", ", Handbook.Stages.Select(s => $"{s.Key}: {s.Value}"))}) hoặc id nhân viên. Mỗi target tối đa {Handbook.MaxPerTarget} quy tắc nên gộp ý trùng nhau.\n" +
+                    $"- staff: tối đa {Handbook.MaxStaffEdits} mục. op edit đổi model, effort (low, medium, high), duties hoặc backup của một người; hire tuyển chức vụ mới theo mẫu một người có sẵn (like), id viết thường không dấu; " +
+                    "retire cho nghỉ người đã tuyển thêm. Trường không đổi thì để rỗng. Ưu tiên người rẻ nhất vẫn làm tốt. Không đổi được model của giám đốc.\n" +
+                    "- Không được bỏ hay làm nhẹ bước khách duyệt, kiểm thử, review và nghiệm thu.\n" +
+                    "- summary: 1-3 câu lời thường cho khách: dự án này cho công ty bài học gì.\n\n" +
+                    $"KẾT QUẢ DỰ ÁN NÀY:\n{Handbook.Line(score)}\n{Cut(r.Summary, 1500)}\n\n" +
+                    "CÁC VIỆC ĐÃ LÀM:\n" + string.Join("\n", b.Jobs.Select(j => FormattableString.Invariant($"- {j.Id}. {j.Title}: {j.Staff}, {j.Model}, {j.State}, {j.Worked.TotalMinutes:0.#} phút") +
+                        (j.Usd is { } usd ? FormattableString.Invariant($", ${usd:0.00}") : "") + (j.CoverFor == "" ? "" : $", làm thay {j.CoverFor}") +
+                        (j.State is JobState.Failed or JobState.Blocked ? $"\n  Lý do: {Cut(j.Report, 300)}" : ""))) + "\n\n" +
+                    (_feedback.Count == 0 ? "" : "KHÁCH ĐÃ GÓP Ý:\n" + string.Join("\n", _feedback.Select(f => "- " + Cut(f, 600))) + "\n\n") +
+                    (b.Tests.All(t => t.Ok) ? "" : "KIỂM THỬ CÒN LỖI:\n" + string.Join("\n", b.Tests.Where(t => !t.Ok).Take(12).Select(t => $"- {t.Title}. {Cut(t.Note, 300)}")) + "\n\n") +
+                    (b.Jobs.Where(j => j.Id[0] is 'N' or 'D' && j.Report.StartsWith("Yêu cầu sửa")).Select(j => "- " + Cut(j.Report, 500)).ToList() is { Count: > 0 } sent ? "GIÁM ĐỐC ĐÃ YÊU CẦU SỬA:\n" + string.Join("\n", sent) + "\n\n" : "") +
+                    $"{past}\nNHÂN SỰ HIỆN CÓ:\n{Roster(o)}\nMODEL CÓ THỂ DÙNG (USD cho 1 triệu token vào/ra):\n" +
+                    string.Join("\n", _catalog.Models.Where(m => o.Available.Contains(m.Agent)).Select(m => FormattableString.Invariant($"- {m.Agent} {m.Id}: {m.Input}/{m.Output}. {m.Strength}"))) +
+                    "\n\nTrả về đúng một khối JSON, nội dung bằng tiếng Việt, không thêm gì khác:\n" +
+                    """{"summary":"","rules":[{"op":"add","id":"","target":"build","model":"","text":"","why":""}],"staff":[{"op":"edit","id":"","like":"","title":"","agent":"","model":"","effort":"","duties":"","backup":[],"why":""}],"undo":[]}""";
+                if (await AssignAsync(id, people, prompt, ws, Access.ReadOnly, Led(prompt), false, false) is not { } x) return;
+                if (ParseImprovement(x.Answer.Result.Text) is not { } plan) { board.Update(id, j => j with { State = JobState.Failed, Report = "Câu trả lời không đúng định dạng." }); return; }
+                var skipped = new List<string>();
+                var made = await book.ApplyAsync(score.Name, plan, skipped);
+                var text = plan.Summary + (made.Count == 0 ? "\n\nChưa cần thay đổi gì trong quy trình và nhân sự." : "\n\n**Công ty đã tự thay đổi**\n" + string.Join("\n", made.Select(c => "- " + Handbook.Line(c)))) +
+                    (skipped.Count == 0 ? "" : "\n\n**Đề xuất không được nhận**\n" + string.Join("\n", skipped.Select(s => "- " + s)));
+                board.Update(id, j => j with { Report = text });
+                board.Write("Rút kinh nghiệm", x.Staff.Title, text);
+                team.Say("Công ty rút kinh nghiệm", text);
+            }
+            catch (OperationCanceledException) { /* sản phẩm đã xong, chỉ bỏ dở cuộc họp */ }
+            catch (Exception e)
+            {
+                if (id != "") board.Update(id, j => j with { State = JobState.Failed, Activity = "", Report = e.Message });
+                team.Say("Chưa rút kinh nghiệm được", e.Message);
+            }
+        }
 
         void Lead(Staff who, Answer answer, string person)
         {

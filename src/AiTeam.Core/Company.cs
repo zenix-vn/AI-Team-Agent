@@ -170,6 +170,7 @@ public partial class TeamRunner
         try
         {
             var r = await company.RunAsync();
+            await company.ImproveAsync(r);
             board.Finish(r.Outcome is Outcome.Approved or Outcome.Answered or Outcome.NotReviewed, r.Summary);
             return r;
         }

@@ -58,6 +58,8 @@ public partial class MainWindow : Window
         InitializeProjects();
         SetupProgress();
         SetupCompany();
+        SetupHandbook();
+        SetupUpdates();
         UpdateControls();
         StartTelegram();
 

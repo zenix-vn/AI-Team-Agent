@@ -44,7 +44,7 @@ public partial class MainWindow
                 string.Join(";", b?.Jobs.Where(j => j.Active).Select(j => j.Id + j.Person + j.Activity) ?? []) +
                 string.Join(";", _rows.Where(r => r.Info.State == StepState.Running).Select(r => r.Agent)) + $"|{data.Git}|{data.Projects.Count}";
             if (p != projectKey) { projectKey = p; project.Child = OverviewProject(data); }
-            var n = $"{_approval != null}|{b?.Stage}|{running}|{_checking}|{data.Projects.Count}|" + string.Join(";", _waiting.Select(w => w.Workspace.WorktreeRoot)) +
+            var n = $"{_approval != null}|{b?.Stage}|{running}|{_checking}|{_staged}|{data.Projects.Count}|" + string.Join(";", _waiting.Select(w => w.Workspace.WorktreeRoot)) +
                 string.Join(";", _agents.Values.Select(a => $"{a.Exe != null}{a.LoggedIn}{a.Enabled.IsChecked}")) +
                 string.Join(";", _leaves.Current.Select(l => $"{l.Agent}{l.Model}{l.Reason}{_leaves.When(l)}"));
             var count = OverviewNeeds(data, out var card, n != needsKey);
@@ -240,6 +240,8 @@ public partial class MainWindow
                         $"{Capital(LeaveBook.Why(l.Reason))}; {_leaves.When(l)}.", "Cài đặt", Settings));
             }
         }
+
+        if (_staged && _cts == null) items.Add(("icon_rocket.png", $"Bản {_update!.Version} đã sẵn sàng", "Khởi động lại app để dùng bản mới. Dữ liệu của bạn giữ nguyên.", "Cập nhật", RestartToUpdate));
 
         card = null;
         if (!build) return items.Count;

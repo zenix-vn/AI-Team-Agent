@@ -17,6 +17,7 @@ The app drives the official command-line tools of Claude Code, Codex and Antigra
 - **Sick leave.** When a model runs out of its plan limit, the employees who run on it go on leave until the limit resets and colleagues take over the unfinished work.
 - **An office you can watch.** Cartoon employees sit at their desks and show what each AI is really doing, with progress, project file, test results and cost.
 - **Telegram.** Connect your own bot to get updates, give jobs and approve each step from your phone.
+- **It learns.** After a project the director holds a retrospective and improves the working rules and the staff for the next one. What the company learns stays when you replace an AI.
 - **You keep control.** In a project with Git, the work stays in a separate copy until you read the diff and apply it.
 
 It also manages your list of projects, everyday Git and GitHub actions, a small design studio and the history of every run.
@@ -26,8 +27,10 @@ It also manages your list of projects, everyday Git and GitHub actions, a small 
 - [How it works](#how-it-works)
 - [The company](#the-company)
 - [Sick leave: what happens at a plan limit](#sick-leave-what-happens-at-a-plan-limit)
+- [A company that improves itself](#a-company-that-improves-itself)
 - [Requirements](#requirements)
 - [Install and run](#install-and-run)
+- [Updates](#updates)
 - [Using the app](#using-the-app)
 - [Telegram](#telegram)
 - [Cost control](#cost-control)
@@ -145,6 +148,34 @@ Leave follows real calls. When the app calls a model and the CLI answers that it
 
 The **Lịch nghỉ** (leave schedule) tab and the **Nhân sự** page show who is off, who covers for whom and, for Claude and Codex, how much of each limit is left. `agy` does not report its remaining limit. Press **Gọi đi làm lại** (call back to work) if you know a limit has already reset. When an AI has used 90% of a limit, the director is told to give it less work.
 
+## A company that improves itself
+
+The company is meant to outlast any single AI. What it knows is kept in a **company handbook** on your computer and belongs to the company and its positions, not to the model that holds a position today. You see it on the **Sổ tay** page.
+
+![The handbook page: results, identity and the lessons in use (sample data)](docs/handbook.png)
+
+**What is in the handbook**
+
+- **Identity**: who the company is and how it works. Every employee reads it before each job. Only you can change it.
+- **Lessons**: short rules for one stage, one position or everyone, including what you as the client like.
+- **Changes**: what the company changed about itself, with the evidence and an undo button.
+- **Results**: fix rounds, feedback, tests and cost of each project, and how each model did in each position.
+
+**After each project** the director holds a retrospective. It compares the result with earlier projects, and may add, edit or drop lessons, change an employee's model, effort, duties or stand-ins, hire for a new position, and undo earlier changes that did not help. The changes apply from the next project. Small jobs that went smoothly are skipped. In two trial runs with Claude Opus as director, a retrospective cost about $0.08 at API list prices.
+
+**Replacing an AI.** On the **Nhân sự** page, open the **⋯** menu and choose **Thay AI hoặc model…** to replace one model, or everything from one vendor, in all positions at once. The newcomer gets a handover note, the identity and the lessons of its position, and carries on with the same process. A lesson about the quirk of one model is stored with that model and stops applying when the model changes. The graphic artist stays on Codex, the only one of the three used for pictures.
+
+**What the company cannot change by itself**
+
+- The approval, testing, review and acceptance steps. Proposed lessons that appear to weaken them are rejected.
+- Which positions may edit files, and the director's AI and model.
+- The default positions: it can adjust them but not remove them. It can hire at most five more.
+- Rules you wrote yourself.
+- More than three lessons, two staff changes and two undos per project. Every change needs a reason taken from the project's figures.
+- Its own program code. New versions of the app come from [updates](#updates).
+
+Turn off **Tự hoàn thiện sau mỗi dự án** on the **Sổ tay** page to stop the retrospectives. The lessons already learned stay in use until you remove them.
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit
@@ -175,9 +206,15 @@ pwsh ./build.ps1      # runs the tests, then builds dist/AITeam.exe
 
 `build.ps1` needs the .NET 9 SDK, and `dist/AITeam.exe` uses the .NET 9 Desktop Runtime installed with it. `pwsh ./build.ps1 -Release` also builds the standalone `dist/release/AITeam.exe`. The icon is drawn by `tools/make_icon.py`.
 
+## Updates
+
+The app looks for a new [release](https://github.com/zenix-vn/AI-Team-Agent/releases) when it starts and every six hours. It downloads the new `AITeam.exe` in the background, compares its SHA-256 checksum with the one GitHub publishes, and swaps the file when you close the app. It never replaces itself while it is running. Your projects, settings, staff and handbook are kept.
+
+**Cài đặt → Giới thiệu** shows the state, checks on demand and can restart into the new version. Turn off **Tự cập nhật** there to stop automatic checks. The checksum detects a damaged or altered download; it is not a code signature. The app needs write access to its own folder to update.
+
 ## Using the app
 
-The left navigation has eight pages: **Tổng quan** (overview), **Dự án** (projects), **Làm việc** (run AI work), **Git**, **Thiết kế** (design), **Lịch sử** (history), **Nhân sự** (staff), and **Cài đặt** (settings). The project selector at the top chooses the active project.
+The left navigation has nine pages: **Tổng quan** (overview), **Dự án** (projects), **Làm việc** (run AI work), **Git**, **Thiết kế** (design), **Lịch sử** (history), **Nhân sự** (staff), **Sổ tay** (company handbook), and **Cài đặt** (settings). The project selector at the top chooses the active project.
 
 1. On **Dự án**, add/import a folder, create a project, or clone a repository. Creating a project initializes Git on `main` and requires Git identity to be configured.
 2. On **Cài đặt**, wait for the AI CLIs you want to use to show **Sẵn sàng**. Choose a theme here too.
@@ -296,11 +333,14 @@ Everything is in `%LOCALAPPDATA%\AiTeam`:
 
 | Path | Content |
 |---|---|
-| `settings.json` | Appearance, working mode, model choices, fix rounds, people working at once, approval setting, recent projects, and the encrypted Telegram token with the paired account |
+| `settings.json` | Appearance, working mode, model choices, fix rounds, people working at once, approval, self-improvement and update settings, recent projects, and the encrypted Telegram token with the paired account |
 | `models.json` | Your staff table, if you made one |
 | `projects.json` | The project list |
 | `cong-ty\` | The latest company state of each project: project file, jobs, test results |
 | `nghi-phep.json` | The leave book: who is off until when, recent absences and the last reported limits |
+| `so-tay.json` | The company handbook: identity, lessons, changes, project results and track records |
+| `so-tay-cong-ty.md` | The handbook as readable text, written when you choose **Mở dạng văn bản** |
+| `cap-nhat\` | Downloaded update |
 | `nhat-ky\` | A Markdown log and a small JSON summary of every run |
 | `worktrees\` | Working copies that are not applied or discarded yet, and temporary desks next to them |
 
@@ -318,6 +358,8 @@ C# and WPF on .NET 9, with no third-party runtime packages.
 | Company process | `src/AiTeam.Core/CompanyRun.cs`, `Company.cs`, `Board.cs` | The stages and parallel scheduling, parsing of plans and verdicts, and the live company state and its storage |
 | Names and characters | `src/AiTeam.Core/Casting.cs` | Which picture each position uses, and men's and women's names to match |
 | Leave | `src/AiTeam.Core/Leaves.cs` | Reading limit errors and return times, and the leave book |
+| Company handbook | `src/AiTeam.Core/Handbook.cs`, `src/AiTeam/Pages/HandbookPage.cs` | Identity, lessons, handover to a new AI, track records, and the limits on what the company may change |
+| Updates | `src/AiTeam.Core/Updater.cs`, `src/AiTeam/Pages/UpdatePage.cs` | Checking GitHub Releases, verifying the download and swapping the file |
 | Desks | `src/AiTeam.Core/Desks.cs` | Per-employee worktrees and joining them into the shared copy |
 | Project workspaces | `src/AiTeam.Core/Workspace.cs`, `Recovery.cs`, `Projects.cs`, `History.cs` | Snapshots, worktrees, three-way merge, reopening pending work, project list, and run history |
 | Git and GitHub | `src/AiTeam.Core/GitService.cs`, `GitHubService.cs` | Local Git and optional GitHub CLI operations |
@@ -360,6 +402,8 @@ Behaviour worth knowing if you change the CLI code (seen with Claude Code 2.1.35
 - Image creation depends on the image tool of the Codex CLI and your plan. It worked with Codex on 30 December 2026.
 - Leave handling is tested with simulated limit errors in the formats the CLIs use. A new wording from a vendor may be treated as an ordinary failure; a stand-in still takes over, but without a return time.
 - The twelve-stage process is new in 0.2.2. It is covered by tests and by full runs of the app with a scripted stand-in for Claude; it has not yet been run from start to finish with the real AIs.
+- Self-improvement is new in 0.3.0. Retrospectives have been tried with the real Claude Opus on two projects whose other steps were scripted. Whether the lessons make later projects better or cheaper has not been measured.
+- Lessons are sent to every AI that works in the company. The director is told to leave out client names, file names and private content, and the app rejects paths and web addresses, but read the **Sổ tay** page if your projects are sensitive.
 - Telegram: connecting a real bot and sending messages to it has been tried. Giving jobs and approving have been tested in full with a local stand-in for the Telegram server. The bot reads text only, not pictures, files or voice messages.
 - There are no automated UI tests.
 - The three-way merge, used by desks and by **Gộp vào project**, needs Git 2.40 or newer.
@@ -374,4 +418,4 @@ Released under the [MIT License](LICENSE).
 
 The bundled fonts are subsets of Nunito and Baloo 2, under the SIL Open Font License ([licence files](src/AiTeam/Assets/fonts)). The characters, rooms and icons were generated with Codex image generation for this project.
 
-See the [product roadmap](docs/ROADMAP.md) for planned stages and current 0.2 status.
+See the [product roadmap](docs/ROADMAP.md) for planned stages and current status.
