@@ -35,7 +35,8 @@ public class CompanyRunTests : IDisposable
     AsyncFake Office(string plan, Func<AgentRequest, CancellationToken, Task<string?>> work, Func<int, string>? judge = null)
     {
         var n = 0;
-        return new(async (r, ct) => r.Prompt.StartsWith("Bạn là Chuyên viên phân tích") ? Intake : r.Prompt.StartsWith("Bạn là Giám đốc") ? plan
+        return new(async (r, ct) => r.Prompt.StartsWith("Khách hàng vừa") ? """{"note":"chú ý tốc độ","reply":"đã hiểu"}""" : r.Prompt.Contains("phân tích phần chuyên môn") ? "tài liệu của phòng"
+            : r.Prompt.StartsWith("Bạn là Chuyên viên phân tích") ? Intake : r.Prompt.StartsWith("Bạn là Giám đốc") ? plan
             : r.Prompt.StartsWith("Phòng thiết kế đã làm xong") ? """{"decision":"approve","reason":"đẹp"}""" : r.Prompt.StartsWith("Bạn là Kiểm thử viên") ? Tested
             : r.Prompt.StartsWith("Review") ? TeamRunner.Pass : r.Prompt.StartsWith("Nhân viên đã làm xong") ? (judge ?? (_ => Approve))(++n) : await work(r, ct));
     }
@@ -175,19 +176,85 @@ public class CompanyRunTests : IDisposable
         Assert.Equal(f.Calls.First(c => Doing(c, "T1")).WorkDir, f.Calls.Single(c => c.Prompt.StartsWith("Phần đã làm chưa đạt")).WorkDir);
     }
 
-    [Fact] public async Task Client_can_send_the_plan_back()
+    [Fact] public async Task Client_feedback_on_the_plan_is_analyzed_and_added_to_the_documents()
     {
         using var ws = await Open();
         var asked = 0;
-        var f = Office(Plan(T("T1", "dev")), (r, _) =>
+        var f = new AsyncFake((r, _) =>
         {
-            if (r.Prompt.StartsWith("Khách hàng đã xem hồ sơ")) { Assert.Contains("bỏ phần hai", r.Prompt); return Task.FromResult<string?>(Intake.Replace("mô tả", "mô tả mới")); }
-            if (r.Prompt.StartsWith("Khách hàng góp ý")) { Assert.Contains("bỏ phần hai", r.Prompt); Assert.Contains("mô tả mới", r.Prompt); return Task.FromResult<string?>(Plan(T("T9", "dev"))); }
-            Put(r, "x.txt", "x");
+            var p = r.Prompt;
+            string Answer()
+            {
+                if (p.StartsWith("Khách hàng vừa gửi")) return """{"note":"chú ý tốc độ","reply":"đã hiểu"}""";
+                if (p.StartsWith("Khách hàng vừa góp ý")) { Assert.Contains("bỏ phần hai", p); return """{"note":"sửa R2","reply":"sẽ bỏ"}"""; }
+                if (p.StartsWith("Bạn là Chuyên viên phân tích")) { Assert.Contains("chú ý tốc độ", p); return Intake; }
+                if (p.StartsWith("Khách hàng đã xem hồ sơ"))
+                {
+                    Assert.Contains("bỏ phần hai", p); Assert.Contains("sửa R2", p); Assert.Equal("sClaude", r.SessionId);
+                    return """{"name":"Cửa hàng","description":"mô tả mới","requirements":[{"id":"R1","title":"một","accept":"a"}],"level":"medium","changes":["bỏ R2"]}""";
+                }
+                if (p.Contains("chưa chia việc ở bước này"))
+                {
+                    Assert.Equal(asked == 1, p.Contains("mô tả mới"));
+                    return asked == 0 ? """{"level":"medium","summary":"bản một","design":"hai màn hình","interface":true}""" : """{"level":"medium","summary":"bản hai","design":"một màn hình","interface":false,"changes":["còn một màn hình"]}""";
+                }
+                // Các phòng chuyên môn và việc chia việc chỉ bắt đầu sau khi khách đã đồng ý.
+                Assert.Equal(2, asked);
+                if (p.Contains("phân tích phần chuyên môn")) { Assert.Contains("một màn hình", p); return "tài liệu của " + p.Split(" trong ")[0]; }
+                if (p.StartsWith("Bạn là Giám đốc")) { Assert.Contains("tài liệu của Bạn là Kỹ sư cao cấp", p); return Plan(T("T9", "dev")); }
+                if (p.StartsWith("Bạn là Kiểm thử viên")) { Assert.Contains("KẾ HOẠCH KIỂM THỬ", p); return Tested; }
+                if (p.StartsWith("Review")) return TeamRunner.Pass;
+                if (p.StartsWith("Nhân viên đã làm xong")) return Approve;
+                Assert.Contains("tài liệu của Bạn là Kỹ sư cao cấp", p);
+                Put(r, "x.txt", "x");
+                return "ok";
+            }
+            return Task.FromResult<string?>(Answer());
+        });
+        await Go(f, ws, approve: (b, _) =>
+        {
+            if (b.Stage == CompanyStage.ClientReview) return Task.FromResult<string?>(null);
+            Assert.Equal(CompanyStage.Approval, b.Stage); Assert.DoesNotContain(b.Jobs, j => j.Planned);
+            return Task.FromResult(asked++ == 0 ? "bỏ phần hai" : null);
+        });
+        var end = _boards[^1];
+        Assert.Equal((2, CompanyStage.Delivered, "mô tả mới"), (asked, end.Stage, end.Brief!.Description));
+        Assert.Equal(["Hồ sơ yêu cầu 1 ", "Thiết kế dự án 1 ", "Hồ sơ yêu cầu 2 - bỏ R2", "Thiết kế dự án 2 - còn một màn hình"], end.Docs!.Take(4).Select(d => $"{d.Title} {d.Version} {d.Change}"));
+        Assert.Equal(["Kế hoạch công việc", "Kế hoạch kiểm thử", "Thiết kế kỹ thuật"], end.Docs!.Skip(4).Select(d => d.Title).Order(StringComparer.Ordinal));
+        Assert.Contains(CompanyStage.DesignApproval, end.Skipped);
+    }
+
+    [Fact] public async Task Client_approves_the_interface_before_it_is_sliced_and_coded()
+    {
+        using var ws = await Open();
+        var seen = 0;
+        var order = new List<string>();
+        void Log(string x) { lock (order) order.Add(x); }
+        var plan = Plan(T("T1", "designer"), T("T2", "cutter", "T1"), T("T3", "dev", "T2"));
+        var f = Office(plan, (r, _) =>
+        {
+            if (r.Prompt.StartsWith("Khách hàng đã xem bản thiết kế giao diện"))
+            {
+                Assert.Contains("thêm trang tin tức", r.Prompt); Log("tiếp nhận");
+                return Task.FromResult<string?>("""{"decision":"fix","reason":"thêm trang","scope":true,"fixes":[{"staff":"designer","brief":"vẽ trang tin tức"}]}""");
+            }
+            if (r.Prompt.StartsWith("Khách hàng đã xem hồ sơ")) { Log("bổ sung hồ sơ"); return Task.FromResult<string?>(Intake.Replace("mô tả", "có tin tức").Replace("\"level\"", "\"changes\":[\"thêm R3\"],\"level\"")); }
+            var id = new[] { "T1", "T2", "T3", "T4", "T5", "T6", "S1.1" }.First(x => Doing(r, x) || x == "S1.1");
+            Log(id); Put(r, id + ".txt", id);
             return Task.FromResult<string?>("ok");
         });
-        await Go(f, ws, approve: (b, _) => { Assert.Equal(asked < 2 ? CompanyStage.Approval : CompanyStage.ClientReview, b.Stage); return Task.FromResult(asked++ == 0 ? "bỏ phần hai" : null); });
-        Assert.Equal(3, asked); Assert.Equal("mô tả mới", _boards[^1].Brief!.Description); Assert.Equal(["T9"], _boards[^1].Jobs.Where(j => j.Planned).Select(j => j.Id));
+        var r = await Go(f, ws, approve: (b, _) =>
+        {
+            if (b.Stage != CompanyStage.DesignApproval) return Task.FromResult<string?>(null);
+            Log("trình khách");
+            Assert.True(File.Exists(Path.Combine(ws.WorkDir, "T1.txt")));
+            return Task.FromResult(seen++ == 0 ? "thêm trang tin tức" : null);
+        });
+        Assert.Equal((Outcome.Approved, 2), (r.Outcome, seen));
+        Assert.Equal(["T1", "trình khách", "tiếp nhận", "bổ sung hồ sơ", "S1.1", "trình khách", "T5", "T6"], order.Where(x => x != "T4")); // chia lại phần còn lại theo yêu cầu mới
+        Assert.Contains(_boards[^1].Docs!, d => d is { Title: "Hồ sơ yêu cầu", Version: 2, Change: "- thêm R3" });
+        Assert.Contains(f.Calls, c => c.Prompt.Contains("đừng tạo việc design")); Assert.Contains(_boards[^1].Jobs, j => j is { Id: "T1", State: JobState.Done });
+        Assert.DoesNotContain(_boards[^1].Jobs, j => j.Id is "T2" or "T3");
     }
 
     [Fact] public async Task Design_is_approved_by_the_director_before_coding_starts()
@@ -224,7 +291,7 @@ public class CompanyRunTests : IDisposable
             n => n == 1 ? """{"decision":"fix","reason":"lỗi","fixes":[{"staff":"dev","brief":"sửa"}]}""" : Approve);
         var f = new AsyncFake(async (r, ct) =>
         {
-            if (!r.Prompt.StartsWith("Bạn là Kiểm thử viên")) return (await office.RunAsync(default, r, _ => { }, ct)).Text;
+            if (!r.Prompt.StartsWith("Bạn là Kiểm thử viên") || r.Prompt.Contains("phân tích phần chuyên môn")) return (await office.RunAsync(default, r, _ => { }, ct)).Text;
             Put(r, "rac.txt", "script tạm");
             if (++tests == 1) return """{"cases":[{"req":"R1","title":"nhập sai","ok":false,"note":"không báo lỗi"}]}""";
             Assert.Contains("nhập sai", r.Prompt);

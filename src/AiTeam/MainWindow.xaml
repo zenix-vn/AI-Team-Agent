@@ -34,7 +34,7 @@
 
     <DockPanel Grid.Column="1" Margin="20,14,20,14">
       <!-- Dự án đang mở -->
-      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <DockPanel x:Name="ProjectBar" DockPanel.Dock="Top" Margin="0,0,0,10">
         <Button x:Name="BrowseButton" DockPanel.Dock="Right" Content="Mở thư mục khác…" Click="Browse_Click" Margin="10,0,0,0"/>
         <TextBlock Text="Dự án" VerticalAlignment="Center" Margin="0,0,10,0"/>
         <ComboBox x:Name="ProjectBox" SelectionChanged="ProjectChanged" AutomationProperties.Name="Dự án đang mở" MaxDropDownHeight="520">
@@ -69,7 +69,7 @@
                     <TextBox x:Name="PromptBox" TextAlignment="Left" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" MaxHeight="220" BorderThickness="0" Background="Transparent"
                              Foreground="{DynamicResource TextBrush}" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                              PreviewKeyDown="Prompt_KeyDown" AutomationProperties.Name="Việc cần làm"/>
-                    <TextBlock Text="Mô tả điều bạn muốn có. Công ty sẽ phân tích, thiết kế, trình bạn duyệt rồi mới làm." Margin="12,7" IsHitTestVisible="False">
+                    <TextBlock Text="Mô tả điều bạn muốn có. Công ty sẽ phân tích, thiết kế rồi trình bạn duyệt trước khi làm." Margin="12,7" IsHitTestVisible="False">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
                           <Setter Property="Visibility" Value="Collapsed"/>
@@ -102,7 +102,7 @@
                       <ComboBox x:Name="ParallelBox" Width="64" AutomationProperties.Name="Số người làm cùng lúc" ToolTip="Nhiều người thì nhanh hơn nhưng tốn hạn mức và máy nặng hơn">
                         <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="5"/><ComboBoxItem Content="6"/><ComboBoxItem Content="7"/><ComboBoxItem Content="8"/>
                       </ComboBox>
-                      <CheckBox x:Name="ApproveBox" Content="Trình tôi duyệt" ToolTip="Công ty dừng lại chờ bạn duyệt bản phân tích và thiết kế dự án, rồi chờ bạn nghiệm thu sản phẩm trước khi bàn giao" Margin="14,0,0,0" VerticalAlignment="Center"/>
+                      <CheckBox x:Name="ApproveBox" Content="Trình tôi duyệt" ToolTip="Công ty dừng lại chờ bạn ba lần: duyệt hồ sơ và thiết kế dự án, duyệt giao diện, và nghiệm thu sản phẩm" Margin="14,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <TextBlock x:Name="ModeHint" Style="{StaticResource Muted}" FontSize="12" MaxHeight="34" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0,8,0"/>
                   </DockPanel>
@@ -209,50 +209,41 @@
         <views:DesignView x:Name="Studio" Visibility="Collapsed"/>
         <views:HistoryView Visibility="Collapsed"/>
 
-        <views:StaffView Visibility="Collapsed">
-          <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-              <Button DockPanel.Dock="Right" Content="Sửa bảng nhân sự…" Click="EditCatalog_Click" VerticalAlignment="Top" Margin="16,0,0,0"/>
-              <StackPanel>
-                <TextBlock Style="{StaticResource PageTitle}" Text="Nhân sự" Margin="0,0,0,4"/>
-                <TextBlock Style="{StaticResource Muted}" Text="Mỗi chức vụ có thể có nhiều người làm cùng lúc. Giám đốc chọn người rẻ nhất làm tốt từng việc. Giá là USD cho 1 triệu token theo bảng giá API, dùng để so sánh; gói thuê bao thì trừ vào hạn mức."/>
-              </StackPanel>
-            </DockPanel>
-            <ContentControl x:Name="LeavePage" DockPanel.Dock="Top" Focusable="False" Margin="0,0,-10,14"/>
-            <DataGrid x:Name="StaffGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" GridLinesVisibility="Horizontal"
-                      VerticalAlignment="Top" Foreground="{DynamicResource TextBrush}" Background="{DynamicResource SurfaceBrush}" RowBackground="{DynamicResource SurfaceBrush}" AutomationProperties.Name="Bảng nhân sự">
-              <DataGrid.Resources>
-                <Style x:Key="Cell" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="6,7"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-              </DataGrid.Resources>
-              <DataGrid.Columns>
-                <DataGridTextColumn Header="Chức vụ" Binding="{Binding Title}" Width="235" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Phòng" Binding="{Binding Dept}" Width="140" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="AI" Binding="{Binding Ai}" Width="165" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="205" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Hôm nay" Binding="{Binding State}" Width="150" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Vào / ra" Binding="{Binding Price}" Width="105" ElementStyle="{StaticResource Cell}"/>
-                <DataGridTextColumn Header="Phụ trách" Binding="{Binding Duties}" Width="*" MinWidth="200" ElementStyle="{StaticResource Cell}"/>
-              </DataGrid.Columns>
-            </DataGrid>
-          </DockPanel>
+        <views:StaffView x:Name="StaffHost" Visibility="Collapsed" IsVisibleChanged="StaffVisible">
+          <ContentControl x:Name="LeavePage" Focusable="False"/>
         </views:StaffView>
 
-        <views:SettingsView Visibility="Collapsed">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel MaxWidth="720" HorizontalAlignment="Left">
-              <TextBlock Style="{StaticResource PageTitle}" Text="Cài đặt"/>
-              <TextBlock Style="{StaticResource SectionTitle}" Text="Giao diện"/>
-              <ComboBox x:Name="ThemeBox" Width="220" HorizontalAlignment="Left" SelectionChanged="Theme_Changed" AutomationProperties.Name="Giao diện">
-                <ComboBoxItem Content="Theo hệ thống"/><ComboBoxItem Content="Sáng"/><ComboBoxItem Content="Tối"/>
-              </ComboBox>
-              <DockPanel Margin="0,24,0,8" MinWidth="620">
-                <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="Kiểm tra lại" Click="Refresh_Click"/>
-                <TextBlock Style="{StaticResource SectionTitle}" Text="Thành viên AI" VerticalAlignment="Center" Margin="0"/>
-              </DockPanel>
-              <StackPanel x:Name="AgentsPanel"/>
-            </StackPanel>
-          </ScrollViewer>
+        <views:SettingsView x:Name="SettingsHost" Visibility="Collapsed" IsVisibleChanged="SettingsVisible">
+          <views:SettingsView.Resources>
+            <Style x:Key="ParticipationSwitch" TargetType="CheckBox">
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="CheckBox">
+                    <StackPanel Orientation="Horizontal">
+                      <ContentPresenter VerticalAlignment="Center" Margin="0,0,8,0"/>
+                      <Border x:Name="Track" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                              Width="44" Height="24" BorderThickness="2" CornerRadius="12" Padding="2">
+                        <Border x:Name="Thumb" Background="{DynamicResource MutedBrush}" Width="16" CornerRadius="8" HorizontalAlignment="Left"/>
+                      </Border>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                        <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                        <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource OnAccentBrush}"/>
+                      </Trigger>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </views:SettingsView.Resources>
         </views:SettingsView>
+
       </Grid>
     </DockPanel>
   </Grid>

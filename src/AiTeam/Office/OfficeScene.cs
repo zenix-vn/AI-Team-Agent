@@ -136,8 +136,9 @@ sealed class OfficeScene : Viewbox
 
     static string NextDept(Job job, CompanyBoard board) => job.Id[0] switch
     {
+        'P' when job.Dept == "Ban giám đốc" && board.Stage is CompanyStage.Reception or CompanyStage.Intake => "Phòng Phân tích",
         'P' when job.Dept == "Ban giám đốc" => board.Skipped.Contains(CompanyStage.Design) ? "Phòng Kỹ thuật" : "Phòng Thiết kế",
-        'P' => "Ban giám đốc",
+        'P' or 'C' => "Ban giám đốc",
         'D' => "Phòng Kỹ thuật",
         'K' or 'V' => "Ban giám đốc",
         'N' => "Phòng Tài liệu",
@@ -366,7 +367,7 @@ sealed class OfficeScene : Viewbox
             _dot.Visibility = j?.Agent == null ? Visibility.Collapsed : Visibility.Visible;
 
             // Giám đốc đứng ra mời khách khi công ty chờ khách quyết định.
-            var asks = j != null && j.Dept == "Ban giám đốc" && !j.Active && board?.Stage is CompanyStage.Approval or CompanyStage.ClientReview;
+            var asks = j != null && j.Dept == "Ban giám đốc" && !j.Active && board?.Stage is CompanyStage.Approval or CompanyStage.DesignApproval or CompanyStage.ClientReview;
             var mood = c.Away != null ? "absent" : asks ? "alert" : j?.State switch
             {
                 JobState.Working => "typing", JobState.Merging => "merge", JobState.Done => "done", JobState.Failed or JobState.Blocked => "failed", JobState.Waiting => "wait", _ => "idle"
@@ -382,7 +383,7 @@ sealed class OfficeScene : Viewbox
                 };
                 Pose();
             }
-            var talk = c.Away != null ? "" : asks ? board!.Stage == CompanyStage.Approval ? "Mời sếp duyệt!" : "Mời sếp nghiệm thu!" : j is { Active: true } ? j.Activity : "";
+            var talk = c.Away != null ? "" : asks ? board!.Stage switch { CompanyStage.Approval => "Mời sếp duyệt!", CompanyStage.DesignApproval => "Mời sếp xem giao diện!", _ => "Mời sếp nghiệm thu!" } : j is { Active: true } ? j.Activity : "";
             _talk.Text = talk;
             _bubble.Visibility = talk != "" && (_roomy || asks) && talk != "" ? Visibility.Visible : Visibility.Collapsed;
             _body.Opacity = mood == "wait" ? 0.82 : 1;

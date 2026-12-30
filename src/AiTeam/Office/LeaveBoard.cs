@@ -16,7 +16,7 @@ sealed class LeaveBoard : StackPanel
         var past = book.Past.Take(wide ? 4 : 8).Select(l => $"{CliLocator.Name(l.Agent)}: {LeaveBook.Why(l.Reason)}, từ {book.Clock(l.Since)}" + (l.Until is { } u ? $" tới {book.Clock(u)}" : "")).ToList();
         var agents = Enum.GetValues<AgentKind>().Select(a => (Agent: a, Off: book.Current.Where(l => l.Agent == a).ToList(), Health: book.Health(a))).ToList();
         // Chỉ dựng lại khi có gì đổi, để không mất tiêu điểm bàn phím.
-        var key = string.Join("|", past) + string.Join("|", agents.Select(x => x.Agent + string.Join(",", x.Off) + string.Join(",", x.Health))) + catalog.GetHashCode() + wide;
+        var key = string.Join("|", past) + string.Join("|", agents.Select(x => x.Agent + string.Join(",", x.Off) + string.Join(",", x.Health))) + catalog.GetHashCode() + string.Join("|", forced) + wide;
         if (key == _key) return;
         _key = key;
         Children.Clear();
@@ -25,7 +25,10 @@ sealed class LeaveBoard : StackPanel
         // Ngăn hẹp thì người nghỉ lên đầu.
         foreach (var (a, off, health) in wide ? agents : agents.OrderBy(x => x.Off.Count > 0 ? 0 : 1).ToList()) cards.Children.Add(Card(a, off, health, book, catalog, forced, wide));
         Children.Add(cards);
-        if (past.Count > 0)
+        if (wide && past.Count > 0)
+            Children.Add(new Expander { Header = "Lịch nghỉ gần đây", Margin = new(0, 8, 0, 0),
+                Content = Ui.Stack(4, past.Select(p => Ui.Muted(p)).ToArray()) });
+        if (past.Count > 0 && !wide)
         {
             Children.Add(Text("Đã nghỉ gần đây", 13.5, true, new(4, 10, 0, 2)));
             foreach (var p in past) Children.Add(Text(p, 12.5, false, new(4, 1, 0, 1), "MutedBrush"));
@@ -44,6 +47,39 @@ sealed class LeaveBoard : StackPanel
         string? ModelOf(Staff s) => forced.GetValueOrDefault(s.Agent) is { Length: > 0 } f ? f : catalog.Usable(s.Agent, s.Pick).Model;
         bool Away(Staff s) => book.Of(s.Agent, ModelOf(s)) != null;
 
+        if (wide)
+        {
+            var tone = off.Count > 0 ? "DangerBrush" : health.Any(h => h.Used >= LeaveBook.Tired) ? "WarningBrush" : "ReadyBrush";
+            var picture = off.Count > 0 ? "icon_sick.png" : tone == "WarningBrush" ? "icon_battery_low.png" : "icon_battery_full.png";
+            var stateText = off.Count == 0 ? tone == "WarningBrush" ? "Sắp hết hạn mức" : "Đi làm"
+                : string.Join(", ", off.Select(l => (l.Model == null ? "Nghỉ · " : l.Model + " · ") + book.When(l)));
+            var panel = Ui.Stack(8, Ui.Columns(8, (new(36), Ui.Picture(picture, 36)),
+                (new(1, GridUnitType.Star), Ui.Stack(0, Ui.Text(CliLocator.Name(a), 16, true, "Agent" + a), Ui.Text(stateText, 13, true, tone)))));
+            foreach (var h in health)
+            {
+                var remaining = Math.Clamp(1 - h.Used, 0, 1);
+                var caption = h.Name + (h.Model == null ? "" : " · " + h.Model);
+                var meter = Ui.Bar(remaining, h.Used >= LeaveBook.Tired ? "DangerBrush" : "Agent" + a, caption);
+                meter.Height = 8;
+                meter.Margin = new(0, 4, 0, 4);
+                meter.BorderThickness = new(1);
+                meter.ToolTip = h.ResetsAt is { } reset ? "Đặt lại lúc " + book.Clock(reset) : caption;
+                panel.Children.Add(Ui.Stack(4, Ui.Split(Ui.Muted(caption), Ui.Text(remaining.ToString("P0"), 13, true)), meter));
+            }
+            if (health.Count == 0) panel.Children.Add(Ui.Muted(a == AgentKind.Gemini ? "CLI không báo hạn mức." : "Chưa có dữ liệu hạn mức."));
+            if (off.Count > 0)
+            {
+                var recall = Ui.Button("Gọi đi làm lại", () => book.Recall(a));
+                recall.ToolTip = string.Join("\n", off.Select(l => LeaveBook.Why(l.Reason)));
+                var substitutes = catalog.Staff.Where(s => s.Agent == a && Away(s)).Select(s =>
+                    s.Title + ": " + (s.Backup.Select(catalog.Find).FirstOrDefault(b => b != null && !Away(b))?.Title ?? "chưa có người thay"));
+                recall.ToolTip += "\n" + string.Join("\n", substitutes);
+                panel.Children.Add(recall);
+            }
+            var tile = Ui.Card(panel, 12);
+            tile.Margin = new(0, 0, a == Enum.GetValues<AgentKind>().Last() ? 0 : 12, 0);
+            return tile;
+        }
         var body = new StackPanel();
         var head = new DockPanel { Margin = new(0, 0, 0, 4) };
         var low = health.Any(h => h.Used >= LeaveBook.Tired);

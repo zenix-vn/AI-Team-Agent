@@ -3,8 +3,7 @@ namespace AiTeam.Core;
 public partial class TeamRunner
 {
     /// <summary>
-    /// Một dự án đi qua công ty: phân tích, thiết kế dự án, khách duyệt, thiết kế giao diện, giám đốc duyệt thiết kế, cắt giao diện, lập trình,
-    /// kiểm thử, giám đốc nghiệm thu, khách nghiệm thu. Bước nào chưa đạt thì quay lại sửa rồi duyệt lại.
+    /// Một dự án đi qua công ty, theo các bước của CompanyStage. Bước nào chưa đạt, hoặc khách góp ý, thì quay lại phân tích, bổ sung tài liệu, sửa rồi trình lại.
     /// </summary>
     sealed class CompanyRun(TeamRunner team, BoardKeeper board, string task, Workspace ws, TeamOptions o, CancellationToken ct)
     {
@@ -35,6 +34,11 @@ public partial class TeamRunner
         string _request = "", _design = "";
         int _fixRound, _checkRound, _designRound;
         bool _slicing;
+        // Tài liệu của các phòng chuyên môn, đưa cho đúng người cần: giao diện, kỹ thuật, kiểm thử.
+        string _uiPaper = "", _techPaper = "", _testPaper = "";
+        Intake? _intake;
+        // Khách đổi yêu cầu lúc duyệt giao diện thì phần cắt giao diện và lập trình phải chia lại.
+        bool _replan;
         // Câu trả lời gần nhất của giám đốc, và của người tạm quyền khi giám đốc nghỉ.
         readonly Dictionary<string, Answer> _led = [];
         string _acting = "";
@@ -63,36 +67,49 @@ public partial class TeamRunner
             }
             else
             {
-                Intake? intake = null;
-                WorkPlan? draft = null;
+                board.Skip(Gates);
+                WorkPlan? small = null;
+                Proposal? proposal = null;
                 for (string? feedback = null; ;)
                 {
-                    intake = await IntakeAsync(intake, feedback);
-                    if (intake.Answer != null)
+                    var note = await ReceiveAsync(feedback);
+                    _intake = await IntakeAsync(_intake, feedback, note);
+                    if (_intake.Answer != null)
                     {
-                        team.Say("Phòng Phân tích trả lời", intake.Answer);
+                        team.Say("Phòng Phân tích trả lời", _intake.Answer);
                         return new(Outcome.Answered, "Phòng Phân tích đã trả lời.");
                     }
-                    if (intake.Small is { } small && _catalog.Find(small.Staff) is { CanWrite: true })
-                        draft = new(Level.Easy, "Việc nhỏ, một người làm trọn nên không cần giám đốc lập kế hoạch.", [small], [], null);
-                    else draft = await PlanAsync(intake, draft, feedback);
-                    if (draft == null) return new(Outcome.Failed, "Không ai nhận vai giám đốc được." + Away());
-                    if (draft.Tasks.Count == 0)
+                    small = _intake.Small is { } one && _catalog.Find(one.Staff) is { CanWrite: true }
+                        ? new(Level.Easy, "Việc nhỏ, một người làm trọn nên không cần chia cho nhiều phòng.", [one], [], null) : null;
+                    if (small != null) ShowPlan(small);
+                    else
                     {
-                        team.Say("Giám đốc trả lời", draft.Answer!);
-                        return new(Outcome.Answered, "Giám đốc đã trả lời.");
+                        proposal = await ProposeAsync(_intake, proposal, feedback);
+                        if (proposal == null) return new(Outcome.Failed, "Không ai nhận vai giám đốc được." + Away());
+                        if (proposal.Answer != null)
+                        {
+                            team.Say("Giám đốc trả lời", proposal.Answer);
+                            return new(Outcome.Answered, "Giám đốc đã trả lời.");
+                        }
                     }
-                    ShowPlan(draft);
                     if (team.Approval is not { } ask) break;
                     board.Stage(CompanyStage.Approval);
                     team.Say("Trình khách hàng duyệt", "Hồ sơ yêu cầu và bản thiết kế dự án đã sẵn sàng. Công ty chờ bạn duyệt hoặc góp ý.");
                     feedback = await ask(board.Current!, ct);
-                    if (string.IsNullOrWhiteSpace(feedback)) break;
-                    team.Say("Khách hàng góp ý, công ty phân tích lại", feedback);
-                    _request += $"\n\nGÓP Ý THÊM CỦA CHỦ ĐẦU TƯ (ưu tiên hơn ý cũ):\n{feedback}";
+                    if (string.IsNullOrWhiteSpace(feedback)) { team.Say("Khách hàng đã duyệt", "Công ty chuyển hồ sơ xuống các phòng ban."); break; }
+                    team.Say("Khách hàng góp ý hồ sơ", feedback);
+                    Remember("KHI DUYỆT HỒ SƠ", feedback);
                 }
-                plan = draft;
-                _design = plan.Design;
+                if (small != null) plan = small;
+                else
+                {
+                    _design = proposal!.Summary + "\n\n" + proposal.Design;
+                    if (proposal.Level != Level.Easy) await BriefAsync(proposal);
+                    if (await PlanAsync(_intake, proposal) is not { } made) return new(Outcome.Failed, "Không ai nhận vai giám đốc được." + Away());
+                    plan = made;
+                    ShowPlan(plan);
+                }
+                if (plan.Design != "") _design = _design == "" ? plan.Design : _design + "\n\nGIAO ƯỚC GIỮA CÁC PHẦN:\n" + plan.Design;
 
                 List<WorkItem> Of(Phase p) => plan.Tasks.Where(t => t.Phase == p).ToList();
                 var undone = new List<WorkItem>();
@@ -101,6 +118,18 @@ public partial class TeamRunner
                 {
                     await DesignAsync(design);
                     undone.AddRange(_unfinished);
+                    if (_replan && proposal != null && await PlanAsync(_intake!, proposal, true) is { } next)
+                    {
+                        // Mã việc mới nối tiếp mã cũ để không lẫn với việc đã xong.
+                        var ids = next.Tasks.Select((t, i) => (t.Id, New: $"T{plan.Tasks.Count + i + 1}")).ToDictionary(x => x.Id, x => x.New);
+                        plan = next with
+                        {
+                            Tasks = [.. design, .. next.Tasks.Select(t => t with { Id = ids[t.Id], After = [.. t.After.Select(a => ids[a])], Phase = t.Phase == Phase.Design ? Phase.Build : t.Phase })]
+                        };
+                        if (plan.Design != "") _design += "\n\nGIAO ƯỚC SAU KHI KHÁCH DUYỆT GIAO DIỆN (thay phần cũ nếu khác):\n" + plan.Design;
+                        _slicing = Of(Phase.Slice).Count > 0;
+                        ShowPlan(plan);
+                    }
                 }
                 foreach (var (phase, stage) in new[] { (Phase.Slice, CompanyStage.Slicing), (Phase.Build, CompanyStage.Production) })
                     if (Of(phase) is { Count: > 0 } items)
@@ -137,7 +166,37 @@ public partial class TeamRunner
 
         Staff Fallback => _catalog.Find("dev") is { CanWrite: true } dev ? dev : _catalog.Staff.Skip(1).First(s => s.CanWrite);
 
-        async Task<Intake> IntakeAsync(Intake? old, string? feedback)
+        /// <summary>Những bước cần khách, bỏ qua khi khách không yêu cầu trình duyệt.</summary>
+        CompanyStage[] Gates => team.Approval == null ? [CompanyStage.Approval, CompanyStage.DesignApproval, CompanyStage.ClientReview] : [];
+
+        void Remember(string when, string feedback) => _request += $"\n\nGÓP Ý CỦA CHỦ ĐẦU TƯ {when} (ưu tiên hơn ý cũ):\n{feedback}";
+
+        /// <summary>Giám đốc nhận yêu cầu hoặc góp ý của khách và dặn phòng phân tích. Không có lời dặn thì phòng phân tích vẫn làm được.</summary>
+        async Task<string> ReceiveAsync(string? feedback)
+        {
+            board.Stage(CompanyStage.Reception);
+            var id = NextId("P");
+            board.Add(NewJob(id, feedback == null ? "Tiếp nhận yêu cầu của khách" : "Tiếp nhận góp ý của khách", Boss));
+            var prompt = (feedback == null ? "Khách hàng vừa gửi yêu cầu dưới đây" : "Khách hàng vừa góp ý cho hồ sơ và bản thiết kế dự án đã trình") +
+                ". Với tư cách Giám đốc kỹ thuật, hãy tiếp nhận rồi giao cho phòng phân tích. Đây chỉ là bước tiếp nhận: đừng đọc cả project, đừng thiết kế, không sửa file.\n" +
+                "- note: 2-5 ý ngắn dặn phòng phân tích: khách thật sự cần gì, chỗ nào phải làm rõ, " + (feedback == null ? "rủi ro cần để ý.\n" : "phần nào của hồ sơ và thiết kế phải bổ sung.\n") +
+                "- reply: 1-2 câu lời thường báo cho khách là công ty đã hiểu thế nào và bước tiếp theo là gì.\n\n" +
+                (feedback == null ? $"YÊU CẦU:\n{_request}" : $"GÓP Ý:\n{feedback}\n\nYÊU CẦU ĐẾN LÚC NÀY:\n{_request}") +
+                "\n\nTrả về đúng một khối JSON, nội dung bằng tiếng Việt, không thêm gì khác:\n" + """{"note":"","reply":""}""";
+            if (await AssignAsync(id, Chain(Boss), prompt, ws, Access.ReadOnly, Led(prompt)) is not { } x) return "";
+            Lead(x.Staff, x.Answer, x.Person);
+            if (FindJson(x.Answer.Result.Text) is not { } j) return "";
+            var (note, reply) = (Text(j, "note"), Text(j, "reply"));
+            if (reply != "") team.Say("Giám đốc tiếp nhận", reply);
+            board.Update(id, k => k with { Report = $"{reply}\n\n**Dặn phòng Phân tích**\n{note}".Trim() });
+            return note;
+        }
+
+        /// <summary>Phiên làm việc đang mở của giám đốc, để họ khỏi đọc lại từ đầu.</summary>
+        Resume? Led(string prompt) => _led.GetValueOrDefault(Boss.Id) is not { Result.SessionId: not null } last ? null
+            : new Resume(new() { Space = ws, Staff = Boss, Person = "", Last = last }, prompt);
+
+        async Task<Intake> IntakeAsync(Intake? old, string? feedback, string note = "")
         {
             board.Stage(CompanyStage.Intake);
             var analyst = _catalog.Find("analyst") ?? Boss;
@@ -145,11 +204,12 @@ public partial class TeamRunner
             var id = NextId("P");
             board.Add(NewJob(id, feedback == null ? "Tiếp nhận và phân tích yêu cầu" : "Phân tích lại theo góp ý của khách", analyst));
             var format = "Trả về đúng một khối JSON, nội dung bằng tiếng Việt, không thêm gì khác:\n" +
-                """{"name":"tên dự án","description":"","goals":["mục tiêu"],"requirements":[{"id":"R1","title":"","accept":""}],"assumptions":[""],"notes":"","level":"easy|medium|hard","small":{"staff":"id","title":"","brief":""},"answer":""}""";
+                """{"name":"tên dự án","description":"","goals":["mục tiêu"],"requirements":[{"id":"R1","title":"","accept":""}],"assumptions":[""],"notes":"","level":"easy|medium|hard","small":{"staff":"id","title":"","brief":""},"changes":[],"answer":""}""";
+            if (note != "") note = $"GIÁM ĐỐC DẶN:\n{note}\n\n";
             var resume = feedback == null || _analystAnswer?.Answer.Result.SessionId == null ? null
                 : new Resume(new() { Space = ws, Staff = _analystAnswer.Value.Staff, Person = _analystAnswer.Value.Person, Last = _analystAnswer.Value.Answer },
-                    $"Khách hàng đã xem hồ sơ và bản thiết kế, và góp ý:\n{feedback}\n\nPhân tích lại: sửa mọi chỗ trong hồ sơ mà góp ý này ảnh hưởng, giữ nguyên phần khách không nhắc tới. " +
-                    $"Trả lại toàn bộ hồ sơ sau khi sửa. {format}");
+                    $"Khách hàng đã xem hồ sơ và bản thiết kế, và góp ý:\n{feedback}\n\n{note}Phân tích lại: sửa mọi chỗ trong hồ sơ mà góp ý này ảnh hưởng, giữ nguyên phần khách không nhắc tới. " +
+                    $"Trả lại toàn bộ hồ sơ sau khi sửa; changes liệt kê ngắn từng điểm đã bổ sung hoặc sửa, để khách thấy góp ý đã vào hồ sơ. {format}");
             var a = await AssignAsync(id, Chain(analyst),
                 "Bạn là Chuyên viên phân tích yêu cầu của một công ty phần mềm. Chủ đầu tư vừa gửi yêu cầu dưới đây và có thể không rành kỹ thuật. " +
                 "Đọc project trong thư mục hiện tại vừa đủ để hiểu hiện trạng, rồi lập hồ sơ dự án. Bạn không sửa file.\n\n" +
@@ -162,30 +222,92 @@ public partial class TeamRunner
                 "- Nếu đây chỉ là câu hỏi, không cần sửa file, thì để requirements rỗng và trả lời đầy đủ trong answer.\n\n" +
                 $"NHÂN SỰ:\n{Roster(o)}\n" + (string.IsNullOrWhiteSpace(o.Dossier) ? "" : $"HỒ SƠ DỰ ÁN LẦN TRƯỚC (cập nhật nếu cần):\n{o.Dossier}\n\n") +
                 (old == null || feedback == null ? "" : $"HỒ SƠ ĐÃ TRÌNH, CẦN SỬA THEO GÓP Ý:\n{old.Brief.ToText()}\n\n") +
-                $"YÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\n{format}",
+                (feedback == null ? "" : "changes: liệt kê ngắn từng điểm đã bổ sung hoặc sửa so với hồ sơ đã trình.\n\n") +
+                $"{note}YÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\n{format}",
                 ws, Access.ReadOnly, resume);
-            _analystAnswer = a;
+            _analystAnswer = a ?? _analystAnswer;
             await team.WarnIfChanged(ws, before);
             var intake = (a == null ? null : ParseIntake(a.Value.Answer.Result.Text))
-                ?? (old == null ? null : old with { Small = null }) ?? new(new(Path.GetFileName(ws.ProjectDir), task, [], [], []), Level.Medium, "", null, null);
+                ?? (old == null ? null : old with { Small = null, Changes = "" }) ?? new(new(Path.GetFileName(ws.ProjectDir), task, [], [], []), Level.Medium, "", null, null);
             if (intake.Answer != null) { board.Update(id, j => j with { Report = intake.Answer }); return intake; }
             board.SetBrief(intake.Brief);
             board.Update(id, j => j with { Report = intake.Brief.ToText() });
-            team.Say((feedback == null ? "Hồ sơ dự án: " : "Hồ sơ dự án đã sửa: ") + intake.Brief.Name, intake.Brief.ToText());
+            board.Write("Hồ sơ yêu cầu", analyst.Title, $"# {intake.Brief.Name}\n{intake.Brief.ToText()}", intake.Changes);
+            team.Say((feedback == null ? "Hồ sơ dự án: " : "Hồ sơ dự án đã sửa: ") + intake.Brief.Name, (intake.Changes == "" ? "" : $"**Đã bổ sung**\n{intake.Changes}\n\n") + intake.Brief.ToText());
             return intake;
         }
 
         const string PlanFormat = """{"level":"easy|medium|hard","summary":"giải pháp, 1-3 câu, lời thường cho khách","design":"bản thiết kế dự án, markdown ngắn","tasks":[{"id":"T1","phase":"design|slice|build","staff":"id","title":"tên việc ngắn","brief":"hướng dẫn","after":[],"covers":["R1"],"readOnly":false}],"reviewers":["id"],"answer":""}""";
 
-        async Task<WorkPlan?> PlanAsync(Intake intake, WorkPlan? old, string? feedback)
+        /// <summary>Giám đốc thiết kế dự án để trình khách. Chưa chia việc, vì khách còn có thể đổi ý.</summary>
+        async Task<Proposal?> ProposeAsync(Intake intake, Proposal? old, string? feedback)
         {
             board.Stage(CompanyStage.Planning);
             var id = NextId("P");
-            board.Add(NewJob(id, feedback == null ? "Thiết kế dự án và chia việc" : "Sửa thiết kế dự án theo góp ý", Boss));
+            board.Add(NewJob(id, feedback == null ? "Thiết kế dự án" : "Bổ sung thiết kế dự án theo góp ý", Boss));
+            var prompt = "Bạn là Giám đốc kỹ thuật của một công ty phần mềm. Phòng phân tích đã lập hồ sơ yêu cầu. " +
+                "Xem thêm project trong thư mục hiện tại khi cần, rồi thiết kế dự án để trình chủ đầu tư duyệt. Bạn không sửa file, và chưa chia việc ở bước này.\n\n" +
+                "- summary: giải pháp, 1-3 câu lời thường cho khách.\n" +
+                "- design: bản thiết kế dự án, markdown ngắn, khách không rành kỹ thuật vẫn hiểu: các màn hình hoặc phần chính và nội dung từng phần, cách người dùng đi qua chúng, " +
+                "công nghệ và lý do chọn, những gì không làm lần này, rủi ro.\n" +
+                "- interface: true nếu phải làm mới hoặc thay đổi giao diện.\n" +
+                (feedback == null ? "" : "- changes: liệt kê ngắn từng điểm đã bổ sung hoặc sửa so với bản đã trình.\n") +
+                $"- {LevelGuide}\n- Nếu đây chỉ là câu hỏi, không cần sửa file, thì để design rỗng và trả lời đầy đủ trong answer.\n\n" +
+                $"YÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\nHỒ SƠ CỦA PHÒNG PHÂN TÍCH:\n{intake.Brief.ToText()}\n\nGHI CHÚ KỸ THUẬT:\n{intake.Notes}\n\n" +
+                (feedback == null || old == null ? "" : $"KHÁCH GÓP Ý:\n{feedback}\n\nTHIẾT KẾ ĐÃ TRÌNH, CẦN BỔ SUNG THEO GÓP Ý:\n{old.Summary}\n{old.Design}\n\n") +
+                "Trả về đúng một khối JSON, nội dung bằng tiếng Việt, không thêm gì khác:\n" +
+                """{"level":"easy|medium|hard","summary":"","design":"","interface":true,"changes":[],"answer":""}""";
+            var before = await ws.DiffAsync();
+            if (await AssignAsync(id, Chain(Boss), prompt, ws, Access.ReadOnly, Led(prompt)) is not { } x) return null;
+            await team.WarnIfChanged(ws, before);
+            Lead(x.Staff, x.Answer, x.Person);
+            var p = ParseProposal(x.Answer.Result.Text) ?? new(intake.Level, "", x.Answer.Result.Text, true, "", null);
+            if (p.Answer != null) return p;
+            var text = (p.Summary + "\n\n" + p.Design).Trim();
+            board.SetPlan(text);
+            board.Write("Thiết kế dự án", Boss.Title, text, p.Changes);
+            board.Update(id, j => j with { Report = text });
+            team.Say(feedback == null ? "Bản thiết kế dự án" : "Bản thiết kế dự án đã bổ sung", (p.Changes == "" ? "" : $"**Đã bổ sung**\n{p.Changes}\n\n") + text);
+            return p;
+        }
+
+        /// <summary>Khách đã duyệt: từng phòng chuyên môn phân tích sâu phần của mình cùng lúc, viết tài liệu cho người làm.</summary>
+        async Task BriefAsync(Proposal proposal)
+        {
+            board.Stage(CompanyStage.Briefing);
+            var facts = $"\n\nYÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\nHỒ SƠ YÊU CẦU ĐÃ DUYỆT:\n{_intake!.Brief.ToText()}\n\nTHIẾT KẾ DỰ ÁN ĐÃ DUYỆT:\n{_design}\n\nGHI CHÚ KỸ THUẬT:\n{_intake.Notes}\n\n" +
+                $"Viết tài liệu bằng markdown trong tin nhắn cuối, tối đa khoảng 700 từ, chỉ ghi điều người làm cần. Không sửa file. {Vi}";
+            async Task<string> One(string staff, string title, string ask)
+            {
+                if (_catalog.Find(staff) is not { } s) return "";
+                var id = $"C{board.Current!.Jobs.Count(j => j.Id[0] == 'C') + 1}";
+                board.Add(NewJob(id, title, s));
+                if (await AssignAsync(id, Chain(s), $"Bạn là {s.Title} trong một công ty phần mềm. Khách hàng đã duyệt hồ sơ dự án; trước khi chia việc, phòng của bạn phân tích phần chuyên môn. {ask}{facts}", ws, Access.ReadOnly) is not { } x) return "";
+                var text = x.Answer.Result.Text.Trim();
+                board.Write(title, x.Staff.Title, text);
+                team.Say($"{x.Person} ({x.Staff.Title}): {title}", text);
+                return Cut(text, MaxReportChars);
+            }
+            var before = await ws.DiffAsync();
+            var ui = proposal.Interface ? One("designer", "Phân tích giao diện",
+                "Viết: danh sách màn hình và mục đích; bố cục từng màn hình trên máy tính và điện thoại; phong cách, bảng màu (mã màu), phông và cỡ chữ; các trạng thái (rỗng, đang tải, lỗi, thành công); ảnh và icon cần có.") : Task.FromResult("");
+            var tech = One("senior_dev", "Thiết kế kỹ thuật",
+                "Đọc project trong thư mục hiện tại nếu đã có code. Viết: cấu trúc file; các module và nhiệm vụ; dữ liệu và luồng dữ liệu; giao ước giữa các phần (tên file, hàm, id, class); lệnh build và test; rủi ro kỹ thuật và cách tránh.");
+            var test = One("tester", "Kế hoạch kiểm thử",
+                "Với từng yêu cầu, viết các ca kiểm thử gồm trường hợp thường, nhập sai và biên, ghi rõ cách thử và kết quả mong đợi.");
+            (_uiPaper, _techPaper, _testPaper) = (await ui, await tech, await test);
+            await team.WarnIfChanged(ws, before);
+        }
+
+        async Task<WorkPlan?> PlanAsync(Intake intake, Proposal proposal, bool drawn = false)
+        {
+            board.Stage(CompanyStage.Briefing);
+            var id = NextId("P");
+            board.Add(NewJob(id, drawn ? "Chia lại việc theo giao diện đã duyệt" : "Chia việc cho các phòng", Boss));
             var rules =
                 "NGUYÊN TẮC:\n" +
-                "- design: bản thiết kế để khách duyệt và cả đội làm theo: các màn hình hoặc module, cấu trúc file, luồng dữ liệu, và giao ước giữa các phần " +
-                "(tên file, hàm, kiểu dữ liệu, id, class). Mọi nhân viên đều được đọc bản này nên brief không cần chép lại.\n" +
+                "- design: chốt giao ước giữa các phần để cả đội làm theo (cấu trúc file, tên hàm, kiểu dữ liệu, id, class), nhất là chỗ tài liệu của các phòng chưa khớp nhau. " +
+                "Mọi nhân viên đều được đọc bản này, bản thiết kế dự án và tài liệu của phòng liên quan, nên brief không cần chép lại.\n" +
                 "- Dự án có màn hình mới hoặc làm lại giao diện thì đi đủ ba bước như công ty phần mềm: design, slice, build. Chỉ chỉnh vài chỗ trên giao diện có sẵn thì bỏ slice; không đụng giao diện thì bỏ cả design.\n" +
                 "- phase design (designer): bàn giao ảnh thiết kế hoàn chỉnh của từng màn hình, thiet-ke/<màn hình>.png kèm ghi chú thiet-ke/<màn hình>.md, như file Photoshop. Chưa viết code. " +
                 "Có từ hai màn hình trở lên thì một việc làm màn hình chính và phong cách chung trước, rồi mỗi màn hình còn lại một người, after việc đó. Cần từ bốn ảnh trở lên thì chia cho hai ba họa sĩ vẽ song song, brief của mỗi người ghi cùng một mô tả phong cách để ảnh đồng bộ. Bạn duyệt xong mới sang bước sau.\n" +
@@ -206,21 +328,18 @@ public partial class TeamRunner
                 "- Nếu đây chỉ là câu hỏi, không cần sửa file, thì để tasks rỗng và trả lời đầy đủ trong answer.\n\n";
             var format = "Trả về đúng một khối JSON, nội dung bằng tiếng Việt, không thêm gì khác:\n" + PlanFormat;
             var full = "Bạn là Giám đốc kỹ thuật của một công ty phần mềm. Nhân viên là các model AI khác nhau. " +
-                "Dựa vào hồ sơ của phòng phân tích, xem thêm project trong thư mục hiện tại khi cần, rồi thiết kế dự án và chia việc cho các phòng. Bạn không tự sửa file.\n\n" +
+                "Khách hàng đã duyệt hồ sơ và bản thiết kế dự án, các phòng chuyên môn đã phân tích phần của mình. Hãy chia việc cho các phòng. Bạn không tự sửa file.\n\n" +
+                (drawn ? "LƯU Ý: giao diện đã thiết kế xong trong thư mục hiện tại và khách đã duyệt, kèm thay đổi yêu cầu. Chỉ chia các việc phase slice và build còn lại cho đủ mọi màn hình đã duyệt, đừng tạo việc design.\n\n" : "") +
                 $"NHÂN SỰ (giá là USD cho 1 triệu token vào/ra):\n{Roster(o)}\n{rules}" +
                 $"YÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\nHỒ SƠ CỦA PHÒNG PHÂN TÍCH:\n{intake.Brief.ToText()}\n\nGHI CHÚ KỸ THUẬT:\n{intake.Notes}\n\n" +
-                (feedback == null || old == null ? "" : $"THIẾT KẾ ĐÃ TRÌNH, CẦN SỬA THEO GÓP Ý:\n{old.Summary}\n{old.Design}\n\n") + format;
+                $"THIẾT KẾ DỰ ÁN ĐÃ DUYỆT:\n{_design}\n\n{Papers(true, true, true)}" + format;
 
             var before = await ws.DiffAsync();
-            var resume = feedback == null || _led.GetValueOrDefault(Boss.Id) is not { Result.SessionId: not null } last ? null
-                : new Resume(new() { Space = ws, Staff = Boss, Person = "", Last = last },
-                    $"Khách hàng góp ý:\n{feedback}\n\nPhòng phân tích đã sửa hồ sơ:\n{intake.Brief.ToText()}\n\n" +
-                    $"Sửa bản thiết kế và kế hoạch cho khớp, vẫn theo các nguyên tắc cũ. {format}");
-            var led = await AssignAsync(id, Chain(Boss), full, ws, Access.ReadOnly, resume);
+            var led = await AssignAsync(id, Chain(Boss), full, ws, Access.ReadOnly, Led(full));
             if (led is not { } x) return null;
             await team.WarnIfChanged(ws, before);
             Lead(x.Staff, x.Answer, x.Person);
-            var plan = ParsePlan(x.Answer.Result.Text) ?? new(Level.Medium, "Không đọc được bản phân công nên giao trọn cho một kỹ sư.",
+            var plan = ParsePlan(x.Answer.Result.Text) ?? new(proposal.Level, "Không đọc được bản phân công nên giao trọn cho một kỹ sư.",
                 [new("T1", Fallback.Id, "Thực hiện yêu cầu", _request, false, [], [])], ["qa"], null);
             // Việc của phòng thiết kế mà không phải chờ code cũng thuộc giai đoạn thiết kế.
             var phases = new Dictionary<string, Phase>();
@@ -239,20 +358,28 @@ public partial class TeamRunner
             };
         }
 
+        string Papers(bool ui, bool tech, bool test) =>
+            (ui && _uiPaper != "" ? $"PHÂN TÍCH GIAO DIỆN CỦA PHÒNG THIẾT KẾ:\n{_uiPaper}\n\n" : "") + (tech && _techPaper != "" ? $"THIẾT KẾ KỸ THUẬT CỦA PHÒNG KỸ THUẬT:\n{_techPaper}\n\n" : "") +
+            (test && _testPaper != "" ? $"KẾ HOẠCH KIỂM THỬ CỦA PHÒNG KIỂM ĐỊNH:\n{_testPaper}\n\n" : "");
+
         /// <summary>Tên lạ, hoặc giao cho giám đốc, thì chuyển về kỹ sư phần mềm.</summary>
         Staff StaffOf(WorkItem t) => _catalog.Find(t.Staff) is { } s && s != _catalog.Staff[0] ? s : Fallback;
 
         void ShowPlan(WorkPlan plan)
         {
-            board.SetPlan(plan.Design == "" ? plan.Summary : plan.Summary + "\n\n" + plan.Design);
+            if (board.Current!.Plan == "" || _design == "") board.SetPlan(plan.Summary);
             board.Skip([
-                .. team.Approval == null ? [CompanyStage.Approval, CompanyStage.ClientReview] : Array.Empty<CompanyStage>(),
-                .. plan.Tasks.Any(t => t.Phase == Phase.Design) ? [] : new[] { CompanyStage.Design, CompanyStage.DesignReview },
+                .. Gates,
+                .. plan.Tasks.Any(t => t.Phase == Phase.Design) ? [] : new[] { CompanyStage.Design, CompanyStage.DesignReview, CompanyStage.DesignApproval },
                 .. plan.Tasks.Any(t => t.Phase == Phase.Slice) ? [] : new[] { CompanyStage.Slicing },
+                .. _design == "" ? new[] { CompanyStage.Planning, CompanyStage.Briefing } : [],
                 .. plan.Level == Level.Easy ? new[] { CompanyStage.Acceptance } : []]);
-            board.ReplacePlanned(plan.Tasks.Select(t => NewJob(t.Id, t.Title, StaffOf(t), t, true)));
-            team.Say($"Kế hoạch, mức {LevelName(plan.Level)}", plan.Summary + (plan.Design == "" ? "" : "\n\n" + plan.Design) + "\n\n**Phân công**\n" + string.Join("\n", plan.Tasks.Select(t =>
-                $"- {t.Id}. {t.Phase switch { Phase.Design => "[Thiết kế] ", Phase.Slice => "[Cắt giao diện] ", _ => "" }}{t.Title}: {StaffOf(t).Title} ({PickFor(StaffOf(t), o)})" + (t.After.Length > 0 ? $", sau {string.Join(", ", t.After)}" : ""))));
+            board.ReplacePlanned(plan.Tasks.Where(t => board.Current!.Jobs.All(j => j.Id != t.Id || j.State == JobState.Waiting)).Select(t => NewJob(t.Id, t.Title, StaffOf(t), t, true)));
+            var parts = string.Join("\n", plan.Tasks.Select(t =>
+                $"- {t.Id}. {t.Phase switch { Phase.Design => "[Thiết kế] ", Phase.Slice => "[Cắt giao diện] ", _ => "" }}{t.Title}: {StaffOf(t).Title} ({PickFor(StaffOf(t), o)})" + (t.After.Length > 0 ? $", sau {string.Join(", ", t.After)}" : "")));
+            var text = plan.Summary + (plan.Design == "" ? "" : "\n\n" + plan.Design) + "\n\n**Phân công**\n" + parts;
+            board.Write("Kế hoạch công việc", Boss.Title, text);
+            team.Say($"Kế hoạch công việc, mức {LevelName(plan.Level)}", text);
         }
 
         Job NewJob(string id, string title, Staff s, WorkItem? t = null, bool planned = false) => new(id, title, t?.Brief ?? "", s.Dept, s.Title, "", null, "",
@@ -554,7 +681,7 @@ public partial class TeamRunner
                 (s.Id == "artist" ? "" : PhaseRule(t.Phase)) +
                 $"Cuối cùng báo ngắn: đã làm gì, đã kiểm tra gì, còn gì chưa xong.\n\nYÊU CẦU CHUNG CỦA CHỦ ĐẦU TƯ:\n{_request}\n\n" +
                 (_design == "" ? "" : $"THIẾT KẾ DỰ ÁN ĐÃ DUYỆT (giữ đúng giao ước ở đây):\n{_design}\n\n") +
-                $"PHẦN VIỆC CỦA BẠN: {t.Id}. {t.Title}\n{t.Brief}" +
+                Papers(t.Phase != Phase.Build, t.Phase != Phase.Design, false) + $"PHẦN VIỆC CỦA BẠN: {t.Id}. {t.Title}\n{t.Brief}" +
                 (others.Count == 0 ? "" : "\n\nCÁC PHẦN KHÁC CỦA DỰ ÁN (người khác làm):\n" + string.Join("\n", others)) +
                 (earlier.Count == 0 ? "" : "\n\nBÁO CÁO CỦA ĐỒNG NGHIỆP LÀM TRƯỚC:\n" + Reports(earlier)) + $"\n\n{Vi}";
         }
@@ -587,7 +714,7 @@ public partial class TeamRunner
 
         // ---- Kiểm định và nghiệm thu ----
 
-        /// <summary>Thiết kế giao diện: các nhà thiết kế làm song song, giám đốc duyệt, chưa đạt thì sửa rồi duyệt lại.</summary>
+        /// <summary>Thiết kế giao diện: các nhà thiết kế làm song song, giám đốc duyệt nội bộ, rồi trình khách. Chưa đạt ở đâu thì sửa rồi duyệt lại từ đó.</summary>
         async Task DesignAsync(List<WorkItem> items)
         {
             board.Stage(CompanyStage.Design);
@@ -601,20 +728,50 @@ public partial class TeamRunner
                     "Xem file thiết kế và ảnh: có đủ màn hình và trạng thái mà yêu cầu cần không, các màn hình có thống nhất không, có đúng giao ước để lập trình viên nối vào không. " +
                     "Chưa có xử lý logic không phải là lỗi. Trong requirements chỉ ghi những yêu cầu mà thiết kế chưa đáp ứng.",
                     $"{Missing()}BÁO CÁO CỦA PHÒNG THIẾT KẾ:\n{Reports(_reports)}\n\nDIFF:\n{Cut(Shown(await ws.DiffAsync()), 40000)}");
-                if (verdict == null) return; // không có quyết định thì để khâu kiểm thử bắt lỗi
-                team.Say(verdict.Approve ? "Giám đốc duyệt thiết kế" : "Giám đốc yêu cầu sửa thiết kế", verdict.Reason);
-                if (verdict.Approve) { _unfinished.Clear(); return; }
-                if (round >= Math.Max(1, o.MaxFixRounds))
+                if (verdict != null) team.Say(verdict.Approve ? "Giám đốc duyệt thiết kế" : "Giám đốc yêu cầu sửa thiết kế", verdict.Reason);
+                if (verdict is { Approve: false } && round < Math.Max(1, o.MaxFixRounds))
                 {
+                    board.Stage(CompanyStage.Design);
+                    var before = _reports.Count;
+                    await ProduceAsync(Fixes(verdict, "", Phase.Design));
+                    if (_reports.Count > before) continue;
+                }
+                if (verdict is { Approve: true }) _unfinished.Clear();
+                if (verdict is { Approve: false })
                     _design += "\n\nGÓP Ý THIẾT KẾ CÒN LẠI CỦA GIÁM ĐỐC (sửa luôn khi lập trình, nếu thuộc phần của bạn):\n" + verdict.Reason + "\n" +
                         string.Join("\n", verdict.Fixes.Select(f => "- " + f.Brief));
-                    return;
-                }
+
+                if (team.Approval is not { } ask) return;
+                board.SetResult(verdict?.Reason ?? "");
+                board.Stage(CompanyStage.DesignApproval);
+                team.Say("Trình khách hàng duyệt giao diện", "Phòng Thiết kế đã làm xong giao diện. Công ty chờ bạn duyệt hoặc góp ý rồi mới cắt giao diện và lập trình.");
+                var feedback = await ask(board.Current!, ct);
+                board.SetResult("");
+                if (string.IsNullOrWhiteSpace(feedback)) { team.Say("Khách hàng đã duyệt giao diện", "Chuyển xuống các phòng liên quan làm tiếp."); return; }
+                team.Say("Khách hàng góp ý giao diện", feedback);
+                var change = await ChangeAsync(feedback, "KHI DUYỆT GIAO DIỆN", "Khách hàng đã xem bản thiết kế giao diện và còn góp ý. Sản phẩm chưa lập trình, nên chỉ giao việc sửa thiết kế.",
+                    items.Select(StaffOf).FirstOrDefault(s => s.Id != "artist") ?? _catalog.Find("designer") ?? Fallback);
                 board.Stage(CompanyStage.Design);
-                var before = _reports.Count;
-                await ProduceAsync(Fixes(verdict, "", Phase.Design));
-                if (_reports.Count == before) return;
+                await ProduceAsync(Fixes(change, "", Phase.Design));
+                round = -1;
             }
+        }
+
+        /// <summary>Khách góp ý sau khi đã bắt tay vào làm: giám đốc tiếp nhận và chia việc, phòng phân tích bổ sung hồ sơ nếu yêu cầu thay đổi.</summary>
+        async Task<Verdict> ChangeAsync(string feedback, string when, string role, Staff owner, bool director = true)
+        {
+            Remember(when, feedback);
+            Verdict? change = null;
+            if (director)
+            {
+                board.Stage(CompanyStage.Reception);
+                change = await DirectAsync(NextId("N"), "Tiếp nhận góp ý và chia việc", role + " Với tư cách giám đốc kỹ thuật, hãy tiếp nhận và chia góp ý thành việc cho nhân viên: decision là fix, mỗi việc một mục trong fixes. " +
+                    "scope là true nếu góp ý thêm, bớt hoặc đổi yêu cầu của dự án, khi đó phòng phân tích sẽ bổ sung hồ sơ.", $"GÓP Ý CỦA KHÁCH:\n{feedback}");
+                if (change != null) team.Say("Giám đốc tiếp nhận góp ý", change.Reason);
+                _replan |= change is { Scope: true };
+                if (change is { Scope: true } && _intake != null) _intake = await IntakeAsync(_intake with { Brief = board.Current!.Brief ?? _intake.Brief }, feedback, change.Reason);
+            }
+            return change is { Fixes.Count: > 0 } ? change : new(false, "", [new("", owner.Id, "Sửa theo góp ý của khách", feedback, false, [], [])], []);
         }
 
         string Shown(string diff) => ws.Isolated ? Cut(Workspace.SummarizeBinaryDiff(diff), MaxDiffChars) : "(project không có git, hãy đọc trực tiếp các file nêu trong báo cáo)";
@@ -637,18 +794,8 @@ public partial class TeamRunner
 
                 team.Say("Khách hàng góp ý sản phẩm", feedback);
                 board.SetResult("");
-                _request += $"\n\nGÓP Ý CỦA CHỦ ĐẦU TƯ KHI NGHIỆM THU (ưu tiên hơn ý cũ):\n{feedback}";
+                var change = await ChangeAsync(feedback, "KHI NGHIỆM THU", "Khách hàng đã xem sản phẩm và còn góp ý.", _writers.LastOrDefault() ?? Fallback, plan.Level != Level.Easy);
                 board.Stage(CompanyStage.Production);
-                Verdict? change = null;
-                if (plan.Level != Level.Easy)
-                {
-                    change = await DirectAsync(NextId("N"), "Chia việc theo góp ý của khách",
-                        "Khách hàng đã xem sản phẩm và còn góp ý. Với tư cách giám đốc kỹ thuật, hãy chia góp ý thành việc cho nhân viên: decision là fix, mỗi việc một mục trong fixes.",
-                        $"GÓP Ý CỦA KHÁCH:\n{feedback}");
-                    if (change != null) team.Say("Giám đốc chia việc theo góp ý", change.Reason);
-                }
-                if (change is not { Fixes.Count: > 0 })
-                    change = new(false, "", [new("", (_writers.LastOrDefault() ?? Fallback).Id, "Sửa theo góp ý của khách", feedback, false, [], [])], []);
                 var before = _reports.Count;
                 await ProduceAsync(Fixes(change, ""));
                 if (_reports.Count == before) return new(Outcome.NotApproved, "Chưa làm được theo góp ý của bạn.", NextBrief: feedback);
@@ -743,7 +890,7 @@ public partial class TeamRunner
                         "ok là false chỉ khi sản phẩm sai so với tiêu chí; note ghi cách tái hiện, file và dòng.\n\n" +
                         $"TIÊU CHÍ BẠN PHỤ TRÁCH:\n{string.Join("\n", part.Select(r => $"- {r.Id}. {r.Title}: {r.Accept}"))}\n\n" +
                         (again.Count == 0 ? "" : "LỖI LẦN TRƯỚC, PHẢI THỬ LẠI:\n" + string.Join("\n", again.Select(b => $"- {b.Req}: {b.Title}. {b.Note}")) + "\n\n") +
-                        $"YÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\nBÁO CÁO CỦA NGƯỜI LÀM:\n{Cut(Reports(_reports), 12000)}\n\n" +
+                        $"{Papers(false, false, true)}YÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\nBÁO CÁO CỦA NGƯỜI LÀM:\n{Cut(Reports(_reports), 12000)}\n\n" +
                         "Trả về đúng một khối JSON, nội dung bằng tiếng Việt, không thêm gì khác:\n" +
                         """{"cases":[{"req":"R1","title":"ca kiểm thử","ok":true,"note":""}]}""";
                     if (await AssignAsync(id, Chain(tester).Where(s => at == ws || s.CanWrite), prompt, at, at == ws ? Access.ReadOnly : Access.Write) is not { } x) return ("", []);
@@ -862,7 +1009,7 @@ public partial class TeamRunner
                 (fresh || Away() != "" ? $"NHÂN SỰ:\n{Roster(o)}\n" : "") +
                 $"YÊU CẦU CỦA CHỦ ĐẦU TƯ:\n{_request}\n\n" + (fresh && _design != "" ? $"THIẾT KẾ DỰ ÁN ĐÃ DUYỆT:\n{_design}\n\n" : "") + $"{Criteria()}{facts}\n\n" +
                 "Trả về đúng một khối JSON, nội dung bằng tiếng Việt, không thêm gì khác:\n" +
-                """{"decision":"approve|fix","reason":"lý do ngắn","requirements":[{"id":"R1","ok":true,"note":"nếu chưa đạt thì vì sao"}],"fixes":[{"staff":"id","title":"","brief":"cần sửa gì","task":"mã việc cũ nếu người cũ sửa tiếp"}]}""";
+                """{"decision":"approve|fix","reason":"lý do ngắn","requirements":[{"id":"R1","ok":true,"note":"nếu chưa đạt thì vì sao"}],"fixes":[{"staff":"id","title":"","brief":"cần sửa gì","task":"mã việc cũ nếu người cũ sửa tiếp"}],"scope":false}""";
             // Người đang nắm việc: giám đốc, hoặc người tạm quyền khi giám đốc nghỉ.
             var lead = Off(Boss) == null ? Boss : _catalog.Find(_acting) is { } acting && Off(acting) == null ? acting : Boss;
             var resume = _led.GetValueOrDefault(lead.Id) is not { Result.SessionId: not null } last ? null

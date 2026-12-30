@@ -82,7 +82,7 @@
               <Button x:Name="ReviseButton" Content="Gửi góp ý" Margin="0,0,8,0"/>
               <Button x:Name="ApproveButton" Style="{StaticResource PrimaryButton}" Content="Duyệt, bắt đầu làm"/>
             </StackPanel>
-            <TextBox x:Name="Feedback" TextAlignment="Left" TextWrapping="Wrap" MaxHeight="90" AutomationProperties.Name="Góp ý cho công ty"/>
+            <TextBox x:Name="Feedback" Tag="Ghi góp ý ở đây nếu muốn bổ sung hoặc sửa…" TextAlignment="Left" TextWrapping="Wrap" MaxHeight="90" AutomationProperties.Name="Góp ý cho công ty"/>
           </DockPanel>
         </StackPanel>
       </Border>
@@ -90,7 +90,7 @@
 
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" MinWidth="160"/><ColumnDefinition x:Name="SplitColumn" Width="0"/><ColumnDefinition x:Name="DrawerColumn" Width="0"/>
+        <ColumnDefinition x:Name="FloorColumn" Width="*" MinWidth="160"/><ColumnDefinition x:Name="SplitColumn" Width="0"/><ColumnDefinition x:Name="DrawerColumn" Width="0"/>
       </Grid.ColumnDefinitions>
       <Border x:Name="Floor" AutomationProperties.Name="Văn phòng công ty"/>
       <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
@@ -98,9 +98,15 @@
       <!-- Ngăn hồ sơ -->
       <Border x:Name="Drawer" Grid.Column="2" Style="{StaticResource Card}" Padding="10,6,10,8" Visibility="Collapsed">
         <TabControl x:Name="Side">
-          <TabItem Header="Dự án">
+          <TabItem x:Name="ProjectTab" Header="Dự án">
             <RichTextBox x:Name="BriefBox" IsReadOnly="True" VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent"
                          Foreground="{DynamicResource TextBrush}" FontSize="14" AutomationProperties.Name="Mô tả dự án"/>
+          </TabItem>
+          <TabItem x:Name="DesignTab" Header="Giao diện" Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><ContentControl x:Name="DesignHost" Focusable="False" Margin="2,8,8,4"/></ScrollViewer>
+          </TabItem>
+          <TabItem x:Name="DocsTab" Header="Tài liệu" Visibility="Collapsed">
+            <ContentControl x:Name="DocsHost" Focusable="False" Margin="2,8,2,4"/>
           </TabItem>
           <TabItem x:Name="PersonTab" Header="Nhân viên">
             <Grid>
@@ -122,7 +128,7 @@
                        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}" FontSize="12.5" AutomationProperties.Name="Từng bước đã làm"/>
             </Grid>
           </TabItem>
-          <TabItem Header="Lịch nghỉ">
+          <TabItem x:Name="LeaveTab" Header="Lịch nghỉ">
             <ScrollViewer VerticalScrollBarVisibility="Auto"><ContentControl x:Name="LeaveHost" Focusable="False" Margin="2,4,6,4"/></ScrollViewer>
           </TabItem>
         </TabControl>

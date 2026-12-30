@@ -40,6 +40,7 @@ public class LeaveTests : IDisposable
     {
         var p = r.Prompt;
         if (p.StartsWith("Bạn là Chuyên viên phân tích")) return Ok(a, Intake);
+        if (p.StartsWith("Khách hàng vừa") || p.Contains("phân tích phần chuyên môn")) return Ok(a, "tài liệu");
         if (p.StartsWith("Bạn là Giám đốc")) return Ok(a, plan);
         if (p.StartsWith("Phòng thiết kế đã") || p.StartsWith("Nhân viên đã")) return Ok(a, """{"decision":"approve","reason":"ok"}""");
         if (p.StartsWith("Bạn là Kiểm thử viên")) return Ok(a, Tested);
@@ -128,7 +129,7 @@ public class LeaveTests : IDisposable
         using var _ = ws;
         Assert.Equal(Outcome.Approved, r.Outcome);
         Assert.Equal(["T1.txt", "T2.txt", "do-dang.txt"], (await ws.ChangesAsync()).Select(c => c.Path));
-        Assert.Single(_calls, c => c.Agent == AgentKind.Codex); // đã biết nghỉ thì không gọi nữa
+        Assert.Single(_calls, c => c.Agent == AgentKind.Codex && c.Request.Access == Access.Write); // đã biết nghỉ thì không gọi nữa
         Assert.All(_boards[^1].Jobs.Where(j => j.Planned), j => Assert.Equal("Kỹ sư phần mềm", j.CoverFor));
         Assert.Contains(_said, s => s.Title.StartsWith("Thông báo nghỉ: ChatGPT") && s.Text.Contains("về lúc 15:00") && s.Text.Contains("Họa sĩ đồ họa"));
     }
@@ -184,7 +185,7 @@ public class LeaveTests : IDisposable
         Assert.Equal(["T1", "duyệt", "T2", "T3", "T4"], order);
         string Of(string id) => _calls.First(c => Id(c.Request) == id).Request.Prompt;
         Assert.Contains("giống làm file Photoshop", Of("T1")); Assert.Contains("bước cắt giao diện", Of("T2")); Assert.Contains("Dùng lại nguyên mockup", Of("T4"));
-        Assert.Contains(_boards, b => b.Stage == CompanyStage.Slicing); Assert.Empty(_boards[^1].Skipped.Except([CompanyStage.Approval, CompanyStage.ClientReview]));
+        Assert.Contains(_boards, b => b.Stage == CompanyStage.Slicing); Assert.Empty(_boards[^1].Skipped.Except([CompanyStage.Approval, CompanyStage.DesignApproval, CompanyStage.ClientReview]));
     }
 
     public void Dispose()

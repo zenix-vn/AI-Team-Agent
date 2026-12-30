@@ -2,13 +2,13 @@
 
 **Your own software company, staffed by Claude, ChatGPT and Gemini.**
 
-AI Team Agent is a Windows desktop app that simulates a professional software company. You are the client: you describe what you want in plain words. The company analyses the request, designs the project, asks for your approval, designs and slices the interface, writes the code, tests it, and hands you the result to accept.
+AI Team Agent is a Windows desktop app that simulates a professional software company. You are the client: you describe what you want in plain words. The company analyses the request, designs the project and asks for your approval. It then designs the interface, shows it to you, and only writes the code once you agree. After testing, it hands you the product to accept.
 
 The app drives the official command-line tools of Claude Code, Codex and Antigravity with the plans you are already signed in to. It needs no AI API keys. The interface is in Vietnamese.
 
 ![The office: six departments at work while the employees who run on ChatGPT are on sick leave (sample data)](docs/company.png)
 
-- **A real process with gates.** Eleven stages from requirements to delivery. You approve the plan and the product, and the director approves the design. Whatever is not good enough goes back and is presented again.
+- **A real process with gates.** Twelve stages from reception to delivery. You approve three things: the project design, the interface and the finished product. Your feedback is analysed, written into the project documents and presented again.
 - **Fifteen positions in six departments.** Each position runs on the model that suits it, from Claude Opus as technical director down to very cheap models for small edits.
 - **Work in parallel.** Several designers, engineers and testers work at the same time, each on a separate copy, and the app joins the parts.
 - **Design first, then slicing.** Designers deliver finished screens as pictures. Slicers cut them into assets and a static mockup, and engineers build on that mockup.
@@ -39,19 +39,23 @@ It also manages your list of projects, everyday Git and GitHub actions, a small 
 
 ```mermaid
 flowchart TD
-    U[You describe a job] --> A[Analyst: requirements<br/>and acceptance criteria]
+    U[You describe a job] --> RC[Director receives it<br/>and briefs the analysts]
+    RC --> A[Analyst: requirements<br/>and acceptance criteria]
     A -->|only a question| Q[Answer, no changes]
     A -->|small job| W1[One worker]
     W1 --> R1[Review]
     R1 -->|passed| CA
     R1 -->|not passed| DA
-    A --> D[Director: project design<br/>and task split]
-    D --> CL{Your approval}
-    CL -->|feedback| A
-    CL -->|approved| UI[Interface design<br/>several designers at once]
+    A --> D[Director: project design]
+    D --> CL{You approve<br/>the project design}
+    CL -->|feedback| RC
+    CL -->|approved| BR[Departments analyse their part,<br/>then the director splits the tasks]
+    BR --> UI[Interface design<br/>several designers at once]
     UI --> DR{Director approves<br/>the design}
     DR -->|fix| UI
-    DR -->|approved| SL[Slicing: assets and<br/>a static mockup]
+    DR -->|approved| CD{You approve<br/>the interface}
+    CD -->|feedback updates<br/>the documents| UI
+    CD -->|approved| SL[Slicing: assets and<br/>a static mockup]
     SL --> C[Coding<br/>several engineers at once]
     C --> T[Testing and code review]
     T --> DA{Director acceptance}
@@ -61,22 +65,26 @@ flowchart TD
     CA -->|accepted| DL[Delivery: you read the diff,<br/>then apply or discard]
 ```
 
-1. **Requirement analysis.** The analyst reads the project (read-only) and writes a project file: description, goals, requirements with acceptance criteria, and the assumptions made where your request was not clear. A plain question is simply answered.
-2. **Project design.** The director writes the design (screens or modules, file structure, agreements between the parts) and a plan of at most 12 tasks, saying who does each one and who reviews.
-3. **Your approval.** The company waits for you. Feedback sends the work back to analysis, and the revised file and design are presented again.
-4. **Interface design.** If the job changes the interface, designers work on it first, in parallel. The director approves the design or sends it back. There is always at least one fix round; comments still open after the last round are passed on to the engineers.
+1. **Reception and requirement analysis.** The director receives your request and tells the analysts what to look out for. The analyst reads the project (read-only) and writes a project file: description, goals, requirements with acceptance criteria, and the assumptions made where your request was not clear. A plain question is simply answered.
+2. **Project design.** The director writes a design you can read without technical knowledge: the screens or main parts, how people move through them, the technology and why, what is left out this time, and the risks.
+3. **You approve the project design.** The company waits for you. Feedback goes back to the director and the analysts, who update the project file and the design. They are presented again with a list of what was added.
+4. **Department analysis.** Once you agree, the design, engineering and testing departments analyse their own part at the same time and write an interface brief, a technical design and a test plan. The director then splits the work into at most 12 tasks, saying who does each one and who reviews.
+5. **Interface design.** If the job changes the interface, designers work on it first, in parallel. The director approves the design or sends it back, with at least one fix round.
 
    For new screens the designers deliver finished pictures, the way a design team hands over Photoshop files: `thiet-ke/<screen>.png` plus notes with colours, fonts, states and the exact text.
-5. **Slicing.** Interface slicers cut the approved pictures into assets (images, icons, colour and type variables) and rebuild each screen as a static mockup inside the real product files, then compare it with the picture. They list the assets in `thiet-ke/asset-*.md`. Engineers reuse that mockup and only add data and logic. The director skips this step for small interface changes.
-6. **Coding.** Tasks that do not depend on each other run at the same time, each on its own desk (see below).
-7. **Testing.** Testers write cases from the acceptance criteria and run them on throwaway copies, so their scripts stay out of the product. At the same time a model from another vendor reviews the code (hard jobs can get two reviewers). If all three vendors wrote code, the one that wrote the least reviews.
-8. **Director acceptance.** The director checks the requirements against the reports, test results and diff, then accepts or hands out fixes, which also run in parallel. The number of fix rounds is limited (0 to 3, your choice).
-9. **Your acceptance.** You can open the working copy and try the product. Feedback is turned into tasks, tested again and presented again.
-10. **Delivery.** AI changes stay in a worktree until you press **Gộp vào project** (apply) or discard them. Git actions such as commit and push are separate actions you start from the **Git** page; push asks you to confirm its destination.
+6. **You approve the interface.** The pictures are shown in the app, and nothing is coded before you agree. Feedback goes through the director and the analysts again and updates the project file. The designers change the pictures, and the remaining tasks are split again if the scope changed.
 
-**Small jobs** take a short lane: one worker plus a reviewer, with no director planning, no testers and, if the review passes, no director acceptance. Steps 3 and 9 still apply.
+   ![The interface is ready and waits for the client's approval (sample data)](docs/review.png)
+7. **Slicing.** Interface slicers cut the approved pictures into assets (images, icons, colour and type variables) and rebuild each screen as a static mockup inside the real product files, then compare it with the picture. They list the assets in `thiet-ke/asset-*.md`. Engineers reuse that mockup and only add data and logic. The director skips this step for small interface changes.
+8. **Coding.** Tasks that do not depend on each other run at the same time, each on its own desk (see below).
+9. **Testing.** Testers write cases from the acceptance criteria and run them on throwaway copies, so their scripts stay out of the product. At the same time a model from another vendor reviews the code (hard jobs can get two reviewers). If all three vendors wrote code, the one that wrote the least reviews.
+10. **Director acceptance.** The director checks the requirements against the reports, test results and diff, then accepts or hands out fixes, which also run in parallel. The number of fix rounds is limited (0 to 3, your choice).
+11. **You accept the product.** You can open the working copy and try the product. Feedback is turned into tasks, tested again and presented again.
+12. **Delivery.** AI changes stay in a worktree until you press **Gộp vào project** (apply) or discard them. Git actions such as commit and push are separate actions you start from the **Git** page; push asks you to confirm its destination.
 
-Untick **Trình tôi duyệt** (present to me for approval) to run without steps 3 and 9. It is ticked by default.
+**Small jobs** take a short lane: one worker plus a reviewer, with no director planning, no testers and, if the review passes, no director acceptance. Steps 3 and 11 still apply.
+
+Untick **Trình tôi duyệt** (present to me for approval) to run without steps 3, 6 and 11. It is ticked by default.
 
 **Desks.** In a project with Git, parallel employees each work in a separate Git worktree created from the shared copy. Finished work is joined back with a three-way merge, one person at a time. If it conflicts, the shared copy is left as it was and the same person merges on their own desk, so the shared copy never gets conflict markers from a join. When there is only one task, it is done directly in the shared copy. Projects without Git run one task after another.
 
@@ -167,7 +175,7 @@ The left navigation has eight pages: **Tổng quan** (overview), **Dự án** (p
 2. On **Cài đặt**, wait for the AI CLIs you want to use to show **Sẵn sàng**. Choose a theme here too.
 3. On **Làm việc**, choose a mode, enter a request, and press **Chạy** or `Ctrl+Enter`. In company mode you can also set the number of fix rounds, the number of people working at once (**Người làm cùng lúc**, 1–8, default 4) and **Trình tôi duyệt**. Press **Dừng** to cancel a running task.
 
-   The **Công ty** tab shows the stages, each department's jobs, the project file and the details of the employee you click. When the company waits for you, type feedback and press **Gửi góp ý**, or approve with **Duyệt, bắt đầu làm** (design) or **Nghiệm thu** (product). The office is a live picture of the run: a character types only while that AI is really working, the speech bubble shows its current step, and an empty desk means that person is on leave. Animations are off when Windows animations are off.
+   The **Công ty** tab shows the stages, the design pictures, every document with its versions, each department's jobs, the project file and the details of the employee you click. When the company waits for you, type feedback and press **Gửi góp ý**, or approve with **Đồng ý, bắt đầu làm** (project design), **Duyệt giao diện** (interface) or **Nghiệm thu** (product). The office is a live picture of the run: a character types only while that AI is really working, the speech bubble shows its current step, and an empty desk means that person is on leave. Animations are off when Windows animations are off.
 4. In the **Thay đổi** tab, read each file's diff and untick files you do not want. Press **Gộp vào project** to apply, or **Bỏ thay đổi** to discard. A follow-up request continues from the same working copy. If you close the app first, the pending changes are there when you open the project again.
 5. On **Git**, inspect status, diffs, commits, and branches, then use the available Git actions. Commit, push, repository creation, and pull request creation require you to press the relevant action; push shows its destination for confirmation. GitHub actions require the optional GitHub CLI (`gh`) and a signed-in account.
 6. On **Thiết kế**, request a PNG/JPG image, SVG logo, or HTML/CSS mockup. Image creation uses Codex and succeeds only when its configured CLI/model has a working image-generation tool available; otherwise the run reports the missing capability. Choose **Xem và gộp…** to review the entire pending diff in **Làm việc → Thay đổi**, then press **Gộp vào project** to apply it.
@@ -217,7 +225,7 @@ AI-written code can be wrong even after review. Read the diff before you apply i
 
 ![The staff page: who is at work, who is on leave, and who covers (sample data)](docs/staff.png)
 
-Press **Sửa bảng nhân sự…** on the **Nhân sự** page. The app creates `%LOCALAPPDATA%\AiTeam\models.json` and opens it. Save it, then press **Kiểm tra lại** (check again).
+Click an employee on the **Nhân sự** page to change their AI, model, effort, duties and stand-ins. To edit everything as text, open the **⋯** menu and choose **Mở file cấu hình** (open the configuration file). The app creates `%LOCALAPPDATA%\AiTeam\models.json` and opens it. After saving, choose **Nạp lại cấu hình** (reload) in the same menu.
 
 ```json
 {
@@ -243,9 +251,9 @@ Press **Sửa bảng nhân sự…** on the **Nhân sự** page. The app creates
 - `Routes` and `Order`: model choice for the two simpler modes, by difficulty (easy, medium, hard).
 - `Models`: prices used for estimates.
 
-Delete the file to return to the defaults. If a Codex or Gemini model is no longer offered to your account, the app lets that CLI use its default model.
+Choose **Đưa tất cả về mặc định** in the menu to return to the defaults; your old file is kept as `models.json.bak`. If a Codex or Gemini model is no longer offered to your account, the app lets that CLI use its default model.
 
-To force one model for everything a given AI does, type its name in **Ép model** in the left column.
+To force one model for everything a given AI does, open **Cài đặt → Thành viên AI → Nâng cao** and set **Luôn dùng model**.
 
 ## Files and settings
 
@@ -278,7 +286,7 @@ C# and WPF on .NET 9, with no third-party runtime packages.
 | Project workspaces | `src/AiTeam.Core/Workspace.cs`, `Recovery.cs`, `Projects.cs`, `History.cs` | Snapshots, worktrees, three-way merge, reopening pending work, project list, and run history |
 | Git and GitHub | `src/AiTeam.Core/GitService.cs`, `GitHubService.cs` | Local Git and optional GitHub CLI operations |
 | Design | `src/AiTeam.Core/Design.cs` | Design request validation and generated asset checks |
-| Desktop UI | `src/AiTeam/` | WPF application, navigation, and pages |
+| Desktop UI | `src/AiTeam/`, `Pages/` | WPF application, navigation, the pages and the shared interface kit (`Pages/Ui.cs`) |
 | Company page | `src/AiTeam/CompanyPage.cs`, `Views/CompanyView.xaml`, `Office/` | The office scene, stages, approval dialogue, project file, employee details and leave schedule |
 | Artwork | `src/AiTeam/Assets/`, `tools/cut_sprites.py` | Characters, rooms, icons and fonts, and the script that cuts the source sheets |
 | Tests | `tests/AiTeam.Tests/` | xUnit tests with fake AIs and temporary Git repositories |
@@ -297,7 +305,7 @@ Behaviour worth knowing if you change the CLI code (seen with Claude Code 2.1.35
 
 | Problem | What to do |
 |---|---|
-| **Chưa có CLI** (no CLI) | Press **Cài CLI**, then **Kiểm tra lại** |
+| **Chưa cài CLI** (CLI not installed) | Press **Cài CLI**, then **Kiểm tra lại** |
 | **Chưa đăng nhập** (not signed in) | Press **Đăng nhập**, finish in the window that opens, then **Kiểm tra lại** |
 | An AI reached its limit | Nothing; it goes on [sick leave](#sick-leave-what-happens-at-a-plan-limit) and a stand-in takes over |
 | An AI is still marked as off after you upgraded or signed in | Press **Gọi đi làm lại** on the **Nhân sự** page |
@@ -314,7 +322,7 @@ Behaviour worth knowing if you change the CLI code (seen with Claude Code 2.1.35
 - GitHub features need `gh`, network access, and an authenticated account. GitHub has only been tested with a local simulation, not against a live account.
 - Image creation depends on the image tool of the Codex CLI and your plan. It worked with Codex on 30 December 2026.
 - Leave handling is tested with simulated limit errors in the formats the CLIs use. A new wording from a vendor may be treated as an ordinary failure; a stand-in still takes over, but without a return time.
-- The slicing step is new in 0.2.1. Its order and handover are covered by tests with fake AIs; experience with real projects is still short.
+- The twelve-stage process is new in 0.2.2. It is covered by tests and by full runs of the app with a scripted stand-in for Claude; it has not yet been run from start to finish with the real AIs.
 - There are no automated UI tests.
 - The three-way merge, used by desks and by **Gộp vào project**, needs Git 2.40 or newer.
 - Submodules are not filled in inside the working copy.

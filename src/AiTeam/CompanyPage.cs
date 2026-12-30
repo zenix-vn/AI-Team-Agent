@@ -9,6 +9,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AiTeam.Core;
 using AiTeam.Office;
+using AiTeam.Views;
 
 namespace AiTeam;
 
@@ -47,18 +48,20 @@ public partial class MainWindow
         Office.Floor.Child = _scene;
         Office.LeaveHost.Content = _leaveDrawer;
         LeavePage.Content = _leavePage;
-        Office.LeaveChip.Click += (_, _) => ShowDrawer(2);
+        Office.LeaveChip.Click += (_, _) => ShowDrawer(Office.LeaveTab);
         _leaves.Changed += () => Dispatcher.BeginInvoke(RenderLeaves);
         _leaveClock.Tick += (_, _) => RenderLeaves();
         _leaveClock.Start();
-        _scene.Picked += id => { _personJob = id; ShowDrawer(1); RenderCompany(); };
-        Office.FileButton.Click += (_, _) => { if (Office.Drawer.IsVisible) HideDrawer(); else ShowDrawer(0); };
+        _scene.Picked += id => { _personJob = id; ShowDrawer(Office.PersonTab); RenderCompany(); };
+        Office.FileButton.Click += (_, _) => { if (Office.Drawer.IsVisible) HideDrawer(); else ShowDrawer(Office.ProjectTab); };
         Office.PersonJobs.SelectionChanged += (_, _) =>
         {
             if (Office.PersonJobs.SelectedItem is JobChoice c && c.Id != _personJob) { _personJob = c.Id; RenderCompany(); }
         };
         Office.Track.SizeChanged += (_, _) => FillBar(false);
         Office.SizeChanged += (_, _) => Compact();
+        // Thấp quá thì hình văn phòng chỉ còn một mẩu, ẩn đi cho gọn.
+        Office.Floor.SizeChanged += (_, e) => Office.Floor.Opacity = e.NewSize.Height < 110 ? 0 : 1;
         _office.Tick += (_, _) => RenderCompany();
         Office.ApproveButton.Click += (_, _) => _approval?.TrySetResult(null);
         Office.ReviseButton.Click += (_, _) =>
@@ -67,13 +70,16 @@ public partial class MainWindow
             if (text == "") { StatusText.Text = "Hãy ghi góp ý trước khi gửi."; Office.Feedback.Focus(); return; }
             _approval?.TrySetResult(text);
         };
-        Office.OpenProductButton.Click += (_, _) => Guard(() =>
-        {
-            if (_pending is { } ws) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ws.WorkDir) { UseShellExecute = true });
-        });
+        Office.OpenProductButton.Click += (_, _) => Guard(() => OpenProduct(_board?.Stage == CompanyStage.DesignApproval));
         ShowBoard(null);
         RenderLeaves();
     }
+
+    /// <summary>Đang trình khách mà cửa sổ thấp: hồ sơ cần đọc chiếm hết chỗ, văn phòng và thanh các bước tạm cất.</summary>
+    bool Reviewing => _approval != null && Office.Drawer.Visibility == Visibility.Visible && ActualHeight < 860;
+
+    void ShowProjectBar() => ProjectBar.Visibility = Nav.Children.OfType<RadioButton>().ToList().FindIndex(x => x.IsChecked == true) is >= 0 and var i
+        && (Pages.Children[i] is GitView or DesignView || Pages.Children[i] is WorkView && !Reviewing) ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Cửa sổ hẹp: nút chỉ còn icon, thanh tiến độ ngắn lại, mở hồ sơ thì tạm cất lời chào của giám đốc.</summary>
     void Compact()
@@ -85,8 +91,17 @@ public partial class MainWindow
         System.Windows.Automation.AutomationProperties.SetName(Office.LeaveChip, Office.LeaveText.Text);
         Office.LeaveChip.ToolTip = Office.LeaveText.Text + "\nXem lịch nghỉ và ai làm thay";
         ParallelLabel.Text = narrow ? "Cùng lúc" : "Người làm cùng lúc"; ApproveBox.Content = narrow ? "Tôi duyệt" : "Trình tôi duyệt";
+        // Đang chạy thì có thêm nút Dừng, mà ô này cũng không đổi được nữa.
+        ApproveBox.Visibility = narrow && _office.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
         var open = Office.Drawer.Visibility == Visibility.Visible;
-        if (open && Office.ActualWidth > 0) Office.DrawerColumn.Width = new(Math.Clamp(Office.ActualWidth * (narrow ? 0.55 : 0.36), 300, 620));
+        if (open && Office.ActualWidth > 0) Office.DrawerColumn.Width = new(Math.Clamp(Office.ActualWidth * (narrow ? 0.55 : _approval != null ? 0.5 : 0.36), 300, _approval != null ? 860 : 620));
+        var review = Reviewing;
+        Office.Stages.Visibility = Office.Floor.Visibility = review ? Visibility.Collapsed : Visibility.Visible;
+        Office.FloorColumn.MinWidth = review ? 0 : 160;
+        Office.FloorColumn.Width = review ? new(0) : new(1, GridUnitType.Star);
+        if (open) Office.SplitColumn.Width = new(review ? 0 : 12);
+        if (review) Office.DrawerColumn.Width = new(1, GridUnitType.Star);
+        ShowProjectBar();
         // Lời chào không cần trả lời thì nhường chỗ.
         if (narrow && open && _approval == null && !_closed) Office.Dialog.Visibility = Visibility.Collapsed;
     }
@@ -120,7 +135,8 @@ public partial class MainWindow
         _board = board;
         _shown = null;
         _personJob = null;
-        _briefKey = _jobKey = "";
+        _briefKey = _jobKey = _designKey = _docKey = "";
+        _furthest = 0;
         lock (_work) _work.Clear();
         HideDrawer();
         Greet();
@@ -134,19 +150,20 @@ public partial class MainWindow
     {
         _office.Stop();
         Greet();
+        Compact();
         RenderCompany();
         if (_board is { } b) Guard(() => _boards.Save(project, b));
     }
 
-    void ShowDrawer(int tab)
+    void ShowDrawer(TabItem tab)
     {
-        Office.Side.SelectedIndex = tab;
+        tab.IsSelected = true;
         if (Office.Drawer.Visibility == Visibility.Visible) return;
         Office.Drawer.Visibility = Visibility.Visible;
         Office.SplitColumn.Width = new(12);
         Office.FileLabel.Text = "Đóng hồ sơ";
         Compact();
-        if (_personJob == null && tab == 1) RenderPerson();
+        if (_personJob == null && tab == Office.PersonTab) RenderPerson();
     }
 
     void HideDrawer()
@@ -169,7 +186,7 @@ public partial class MainWindow
         Office.Face.Background = Art.Face(b?.Stage == CompanyStage.Stopped ? "director_6.png" : b == null ? "director_1.png" : "director_4.png");
         (Office.ApprovalTitle.Text, Office.ApprovalHint.Text) = b?.Stage switch
         {
-            null => ("Chào sếp! Hôm nay mình làm dự án gì?", "Ghi điều sếp muốn ở ô bên dưới. Công ty sẽ phân tích, thiết kế rồi trình sếp duyệt trước khi bắt tay vào làm."),
+            null => ("Chào sếp! Hôm nay mình làm dự án gì?", "Ghi điều sếp muốn ở ô bên dưới. Công ty phân tích, thiết kế dự án rồi trình sếp duyệt; làm xong giao diện lại trình sếp xem rồi mới lập trình."),
             CompanyStage.Delivered => ("Đã bàn giao!", b.Result),
             _ => ("Dự án đang dừng", b.Result)
         };
@@ -196,19 +213,28 @@ public partial class MainWindow
         await Dispatcher.InvokeAsync(() =>
         {
             _approval = answer;
-            var product = board.Stage == CompanyStage.ClientReview;
-            Office.ApprovalTitle.Text = product ? "Sản phẩm xong rồi, mời sếp nghiệm thu!" : "Mời sếp duyệt yêu cầu và thiết kế dự án!";
-            Office.ApprovalHint.Text = product ? "Mở sản phẩm để xem thử. Muốn sửa gì thì ghi góp ý, công ty sẽ sửa, kiểm thử lại rồi trình lại."
-                : "Xem bản phân tích và thiết kế ở bên phải. Chưa đúng ý thì ghi góp ý, công ty sẽ phân tích lại rồi trình lại.";
-            Office.ApproveButton.Content = product ? "Nghiệm thu" : "Duyệt, bắt đầu làm";
-            Office.OpenProductButton.Visibility = product && _pending != null ? Visibility.Visible : Visibility.Collapsed;
+            var again = board.Docs?.Any(d => d.Version > 1) == true;
+            (string Title, string Hint, string Yes, string See, string Status) = board.Stage switch
+            {
+                CompanyStage.DesignApproval => ("Giao diện xong rồi, mời sếp xem!", "Bấm vào từng ảnh để xem lớn. Muốn đổi gì thì ghi góp ý, công ty sẽ sửa rồi trình lại. Sếp duyệt xong mới lập trình.",
+                    "Duyệt giao diện", "Mở thư mục thiết kế", "Công ty đang chờ bạn duyệt giao diện."),
+                CompanyStage.ClientReview => ("Sản phẩm xong rồi, mời sếp nghiệm thu!", "Mở sản phẩm để dùng thử. Muốn sửa gì thì ghi góp ý, công ty sẽ sửa, kiểm thử lại rồi trình lại.",
+                    "Nghiệm thu", "Mở sản phẩm", "Công ty đang chờ bạn nghiệm thu sản phẩm."),
+                _ => (again ? "Đã bổ sung theo góp ý, mời sếp duyệt lại!" : "Mời sếp duyệt hồ sơ và thiết kế dự án!",
+                    "Xem bản phân tích và thiết kế trong hồ sơ dự án. Chưa đúng ý thì ghi góp ý, công ty sẽ phân tích, bổ sung tài liệu rồi trình lại.",
+                    "Đồng ý, bắt đầu làm", "", "Công ty đang chờ bạn duyệt hồ sơ và thiết kế dự án.")
+            };
+            (Office.ApprovalTitle.Text, Office.ApprovalHint.Text) = (Title, Hint);
+            (Office.ApproveButton.Content, Office.OpenProductButton.Content) = (Yes, See);
+            Office.OpenProductButton.Visibility = See != "" ? Visibility.Visible : Visibility.Collapsed;
             Office.Feedback.Clear();
             Office.Face.Background = Art.Face("director_4.png");
             Office.Dialog.Visibility = Office.Answer.Visibility = Visibility.Visible;
-            ShowDrawer(0);
             Tabs.SelectedIndex = 0;
-            StatusText.Text = product ? "Công ty đang chờ bạn nghiệm thu sản phẩm." : "Công ty đang chờ bạn duyệt yêu cầu và thiết kế dự án.";
+            StatusText.Text = Status;
             RenderCompany();
+            ShowDrawer(board.Stage == CompanyStage.DesignApproval && Screens(WorkFolder).Count > 0 ? Office.DesignTab : Office.ProjectTab);
+            Compact();
             Office.BriefBox.ScrollToHome();
             Attention();
         });
@@ -225,12 +251,18 @@ public partial class MainWindow
         }
     }
 
-    static readonly (CompanyStage Stage, string Name)[] StageNames =
+    /// <summary>Các bước hiện cho khách. Bước nội bộ đứng ngay sau một bước thì gộp chung với bước đó.</summary>
+    static readonly (CompanyStage Stage, string Name, string Wait)[] StageNames =
     [
-        (CompanyStage.Intake, "Phân tích yêu cầu"), (CompanyStage.Planning, "Thiết kế dự án"), (CompanyStage.Approval, "Khách duyệt"),
-        (CompanyStage.Design, "Thiết kế giao diện"), (CompanyStage.DesignReview, "Duyệt thiết kế"), (CompanyStage.Slicing, "Cắt giao diện"), (CompanyStage.Production, "Lập trình"),
-        (CompanyStage.Testing, "Kiểm thử"), (CompanyStage.Acceptance, "Nghiệm thu nội bộ"), (CompanyStage.ClientReview, "Khách nghiệm thu"), (CompanyStage.Delivered, "Bàn giao")
+        (CompanyStage.Reception, "Tiếp nhận", ""), (CompanyStage.Intake, "Phân tích yêu cầu", ""), (CompanyStage.Planning, "Thiết kế dự án", ""), (CompanyStage.Approval, "Bạn duyệt hồ sơ", "Chờ bạn duyệt"),
+        (CompanyStage.Briefing, "Các phòng phân tích", ""), (CompanyStage.Design, "Thiết kế giao diện", ""), (CompanyStage.DesignApproval, "Bạn duyệt giao diện", "Chờ bạn duyệt"),
+        (CompanyStage.Slicing, "Cắt giao diện", ""), (CompanyStage.Production, "Lập trình", ""), (CompanyStage.Testing, "Kiểm thử", ""),
+        (CompanyStage.ClientReview, "Bạn nghiệm thu", "Chờ bạn nghiệm thu"), (CompanyStage.Delivered, "Bàn giao", "")
     ];
+    static CompanyStage Shown(CompanyStage stage) => stage switch { CompanyStage.DesignReview => CompanyStage.Design, CompanyStage.Acceptance => CompanyStage.Testing, _ => stage };
+
+    // Khách góp ý thì công ty quay lại bước tiếp nhận; những bước đã qua vẫn giữ dấu đã xong.
+    CompanyStage _furthest;
 
     void RenderCompany()
     {
@@ -267,7 +299,9 @@ public partial class MainWindow
 
         _scene.Show(b, _catalog.Staff, _personJob, _away);
         RenderBrief(b);
-        if (Office.Side.SelectedIndex == 1) RenderPerson();
+        RenderDesigns(b);
+        RenderDocs(b);
+        if (Office.PersonTab.IsSelected) RenderPerson();
     }
 
     void FillBar(bool smooth)
@@ -282,12 +316,14 @@ public partial class MainWindow
     {
         Office.Stages.Items.Clear();
         var stage = b?.Stage == CompanyStage.Stopped ? b.Reached : b?.Stage;
+        if (stage is { } real) stage = Shown(real);
+        if (stage > _furthest) _furthest = stage.Value;
         var stopped = b?.Stage == CompanyStage.Stopped;
         var steps = StageNames.Where(x => b?.Skipped.Contains(x.Stage) != true).ToList();
         for (var i = 0; i < steps.Count; i++)
         {
-            var (s, name) = steps[i];
-            var passed = stage > s || stage == CompanyStage.Delivered;
+            var (s, name, wait) = steps[i];
+            var passed = stage != null && stage != s && _furthest > s || stage == CompanyStage.Delivered;
             var here = stage == s && !passed;
             var fill = passed ? "ReadyBrush" : here ? stopped ? "WarningBrush" : "AccentBrush" : "RaisedBrush";
             var mark = new TextBlock
@@ -321,7 +357,7 @@ public partial class MainWindow
             road.Children.Add(dot);
             var label = new TextBlock
             {
-                Text = here && s == CompanyStage.Approval && !stopped ? "Chờ bạn duyệt" : here && s == CompanyStage.ClientReview && !stopped ? "Chờ bạn nghiệm thu" : name,
+                Text = here && !stopped && wait != "" ? wait : name,
                 FontSize = 11.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new(4, 2, 4, 0), FontWeight = here ? FontWeights.Bold : FontWeights.Normal
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, passed || here ? "TextBrush" : "MutedBrush");
@@ -340,11 +376,14 @@ public partial class MainWindow
     {
         var text = new StringBuilder();
         if (b == null)
-            text.Append("Bạn là chủ đầu tư. Ghi điều bạn muốn có ở ô bên dưới, công ty sẽ:\n\n- phân tích yêu cầu, thiết kế dự án rồi trình bạn duyệt; chưa đúng ý thì phân tích lại\n- thiết kế giao diện, giám đốc duyệt, rồi cắt thành asset và mockup cho kỹ sư dùng lại\n" +
-                "- lập trình, nhiều người làm song song, mỗi người một phần\n- kiểm thử theo từng yêu cầu, sửa lỗi rồi kiểm thử lại\n- giám đốc nghiệm thu, rồi trình bạn nghiệm thu và bàn giao\n\nMọi nhân viên đều là model AI của Claude, ChatGPT hoặc Gemini.");
+            text.Append("Bạn là chủ đầu tư. Ghi điều bạn muốn có ở ô bên dưới, công ty sẽ:\n\n- tiếp nhận, phân tích yêu cầu và thiết kế dự án, rồi **trình bạn duyệt**\n- các phòng chuyên môn phân tích phần của mình, rồi thiết kế giao diện và **trình bạn xem**\n" +
+                "- cắt giao diện, lập trình, nhiều người làm song song\n- kiểm thử theo từng yêu cầu, sửa lỗi rồi kiểm thử lại\n- **trình bạn nghiệm thu** và bàn giao\n\nBạn góp ý ở bước nào thì công ty phân tích, bổ sung tài liệu, sửa rồi trình lại.\n\nMọi nhân viên đều là model AI của Claude, ChatGPT hoặc Gemini.");
         else
         {
-            if (b.Result != "") text.Append($"## {(b.Stage switch { CompanyStage.Delivered => "Bàn giao", CompanyStage.ClientReview => "Báo cáo của công ty", _ => "Chưa bàn giao" })}\n{b.Result}\n\n");
+            if (b.Result != "") text.Append($"## {(b.Stage switch { CompanyStage.Delivered => "Bàn giao", CompanyStage.ClientReview or CompanyStage.DesignApproval => "Báo cáo của công ty", _ => "Chưa bàn giao" })}\n{b.Result}\n\n");
+            // Khách vừa góp ý hồ sơ: cho thấy ngay góp ý đã vào tài liệu nào.
+            if (b.Stage == CompanyStage.Approval && b.Docs is { } docs && docs.GroupBy(d => d.Title).Select(g => g.Last()).Where(d => d.Change != "").ToList() is { Count: > 0 } changed)
+                text.Append("## Đã bổ sung theo góp ý của bạn\n" + string.Join("\n", changed.Select(d => $"**{d.Title}, bản {d.Version}**\n{d.Change}")) + "\n\n");
             if (b.Brief is { } brief)
             {
                 text.Append($"## Mô tả\n{brief.Description}\n");

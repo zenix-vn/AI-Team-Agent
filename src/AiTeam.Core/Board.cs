@@ -4,11 +4,12 @@ using System.Text.Json.Serialization;
 namespace AiTeam.Core;
 
 /// <summary>
-/// Quy trình: phân tích yêu cầu, thiết kế dự án, khách duyệt (chưa đạt thì phân tích lại), thiết kế giao diện, giám đốc duyệt thiết kế,
-/// cắt giao diện thành asset và mockup, lập trình, kiểm thử, giám đốc nghiệm thu, khách nghiệm thu, bàn giao.
+/// Quy trình: giám đốc tiếp nhận, phòng phân tích lập hồ sơ, giám đốc thiết kế dự án, khách duyệt; các phòng chuyên môn phân tích và giám đốc chia việc,
+/// thiết kế giao diện, giám đốc rồi khách duyệt giao diện, cắt giao diện, lập trình, kiểm thử, giám đốc nghiệm thu, khách nghiệm thu, bàn giao.
+/// Khách góp ý ở bước nào thì công ty tiếp nhận, phân tích, bổ sung tài liệu rồi trình lại.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CompanyStage>))]
-public enum CompanyStage { Intake, Planning, Approval, Design, DesignReview, Slicing, Production, Testing, Acceptance, ClientReview, Delivered, Stopped }
+public enum CompanyStage { Reception, Intake, Planning, Approval, Briefing, Design, DesignReview, DesignApproval, Slicing, Production, Testing, Acceptance, ClientReview, Delivered, Stopped }
 
 public enum JobState { Waiting, Working, Merging, Done, Failed, Blocked, Canceled }
 
@@ -26,6 +27,9 @@ public record ProjectBrief(string Name, string Description, List<string> Goals, 
         (Assumptions.Count == 0 ? "" : "\n\n**Công ty tự quyết định vì yêu cầu chưa nói rõ**\n" + string.Join("\n", Assumptions.Select(x => "- " + x)));
 }
 
+/// <summary>Một phiên bản của một tài liệu dự án. Change: bản này sửa gì so với bản trước, rỗng ở bản đầu.</summary>
+public record ProjectDoc(string Title, string By, int Version, string Text, string Change, DateTimeOffset At);
+
 /// <summary>Một phần việc của một nhân viên, kể cả phân tích, lập kế hoạch và kiểm định. Staff: Id của chức vụ. CoverFor: chức vụ mà người này đang làm thay.</summary>
 public record Job(string Id, string Title, string Brief, string Dept, string Role, string Person, AgentKind? Agent, string Model,
     JobState State, IReadOnlyList<string> After, IReadOnlyList<string> Covers, string Activity,
@@ -37,7 +41,8 @@ public record Job(string Id, string Title, string Brief, string Dept, string Rol
 /// <summary>Ảnh chụp công ty tại một thời điểm. PausedUntil: mọi AI đều nghỉ nên công ty đóng cửa tới lúc đó. Không đổi sau khi tạo nên giao diện đọc từ luồng nào cũng được.</summary>
 public record CompanyBoard(string Request, DateTimeOffset Started, CompanyStage Stage, ProjectBrief? Brief, string Plan,
     IReadOnlyList<Job> Jobs, int Percent, string Result, IReadOnlyList<TestCase> Tests, IReadOnlyList<CompanyStage> Skipped,
-    CompanyStage Reached, DateTimeOffset? Ended = null, DateTimeOffset? PausedUntil = null)
+    CompanyStage Reached, DateTimeOffset? Ended = null, DateTimeOffset? PausedUntil = null,
+    IReadOnlyList<ProjectDoc>? Docs = null)
 {
     public static readonly string[] Departments =
         ["Ban giám đốc", "Phòng Phân tích", "Phòng Thiết kế", "Phòng Kỹ thuật", "Phòng Kiểm định", "Phòng Tài liệu"];
@@ -81,6 +86,7 @@ sealed class BoardKeeper(string request, Action<CompanyBoard>? publish)
 
     readonly object _lock = new();
     readonly List<Job> _jobs = [];
+    readonly List<ProjectDoc> _docs = [];
     readonly HashSet<string> _busy = [];
     readonly DateTimeOffset _started = DateTimeOffset.Now;
     readonly HashSet<CompanyStage> _skipped = [];
@@ -104,10 +110,11 @@ sealed class BoardKeeper(string request, Action<CompanyBoard>? publish)
             var share = planned.Count == 0 ? 0 : planned.Count(j => j.State is JobState.Done or JobState.Failed or JobState.Blocked) / (double)planned.Count;
             _percent = Math.Max(_percent, _stage switch
             {
-                CompanyStage.Intake => 3, CompanyStage.Planning => 8, CompanyStage.Approval => 15, CompanyStage.Design or CompanyStage.DesignReview or CompanyStage.Slicing or CompanyStage.Production => 15 + (int)(57 * share),
+                CompanyStage.Reception => 1, CompanyStage.Intake => 3, CompanyStage.Planning => 8, CompanyStage.Approval => 12, CompanyStage.Briefing => 14,
+                CompanyStage.Design or CompanyStage.DesignReview or CompanyStage.DesignApproval or CompanyStage.Slicing or CompanyStage.Production => 18 + (int)(54 * share),
                 CompanyStage.Testing => 75, CompanyStage.Acceptance => 88, CompanyStage.ClientReview => 95, CompanyStage.Delivered => 100, _ => 0
             });
-            _current = new(request, _started, _stage, _brief, _plan, _jobs.ToArray(), _percent, _result, _tests, _skipped.ToArray(), _reached, _ended, _paused);
+            _current = new(request, _started, _stage, _brief, _plan, _jobs.ToArray(), _percent, _result, _tests, _skipped.ToArray(), _reached, _ended, _paused, _docs.ToArray());
             publish?.Invoke(_current);
         }
     }
@@ -129,9 +136,15 @@ sealed class BoardKeeper(string request, Action<CompanyBoard>? publish)
     public void SetTests(List<TestCase> tests) => Change(() => _tests = tests);
     public void SetResult(string result) => Change(() => _result = result);
     public void SetBrief(ProjectBrief brief) => Change(() => _brief = brief);
+    /// <summary>Thêm tài liệu, hoặc phiên bản mới của tài liệu cùng tên.</summary>
+    public void Write(string title, string by, string text, string change = "") => Change(() =>
+    {
+        var last = _docs.LastOrDefault(d => d.Title == title);
+        if (last?.Text != text) _docs.Add(new(title, by, (last?.Version ?? 0) + 1, text, change, DateTimeOffset.Now));
+    });
     public void SetPlan(string plan) => Change(() => _plan = plan);
 
-    public void ReplacePlanned(IEnumerable<Job> jobs) => Change(() => { _jobs.RemoveAll(j => j.Planned); _jobs.AddRange(jobs); });
+    public void ReplacePlanned(IEnumerable<Job> jobs) => Change(() => { _jobs.RemoveAll(j => j is { Planned: true, State: JobState.Waiting }); _jobs.AddRange(jobs); });
     public void Add(Job job) => Change(() => _jobs.Add(job));
 
     public void Update(string id, Func<Job, Job> change) => Change(() =>

@@ -95,6 +95,8 @@ public class CompanyTests
     static readonly AgentKind[] All = Enum.GetValues<AgentKind>();
     static AgentResult Ok(string t) => new(true, t, "s", null);
     static bool IsIntake(AgentRequest r) => r.Prompt.StartsWith("Bạn là Chuyên viên phân tích");
+    // Giám đốc tiếp nhận, và các phòng viết tài liệu, trước khi chia việc.
+    static bool IsPaper(AgentRequest r) => r.Prompt.StartsWith("Khách hàng vừa") || r.Prompt.Contains("phân tích phần chuyên môn");
     static bool IsPlan(AgentRequest r) => r.Prompt.StartsWith("Bạn là Giám đốc");
     static bool IsReview(AgentRequest r) => r.Prompt.StartsWith("Review");
     static bool IsJudge(AgentRequest r) => r.Prompt.StartsWith("Nhân viên đã làm xong");
@@ -108,7 +110,7 @@ public class CompanyTests
     static Fake Company(string plan, Func<int, string>? review = null, Func<int, string>? judge = null, string intake = Hired)
     {
         int n = 0, m = 0;
-        return new((_, r) => Ok(IsIntake(r) ? intake : IsPlan(r) ? plan : IsReview(r) ? (review ?? (_ => TeamRunner.Pass))(Interlocked.Increment(ref n))
+        return new((_, r) => Ok(IsPaper(r) ? "tài liệu" : IsIntake(r) ? intake : IsPlan(r) ? plan : IsReview(r) ? (review ?? (_ => TeamRunner.Pass))(Interlocked.Increment(ref n))
             : IsJudge(r) ? (judge ?? (_ => Approve))(Interlocked.Increment(ref m)) : "xong"));
     }
 
@@ -123,17 +125,18 @@ public class CompanyTests
     {
         var f = Company("", intake: Small);
         Assert.Equal(Outcome.Approved, (await Go(f)).Outcome);
-        Assert.Equal(["sonnet", "gpt-6-luna", "gemini-helium"], Models(f));
-        Assert.Equal([Access.ReadOnly, Access.Write, Access.ReadOnly], f.Calls.Select(c => c.R.Access));
+        Assert.Equal(["opus", "sonnet", "gpt-6-luna", "gemini-helium"], Models(f));
+        Assert.Equal([Access.ReadOnly, Access.ReadOnly, Access.Write, Access.ReadOnly], f.Calls.Select(c => c.R.Access));
     }
 
     [Fact] public async Task Director_accepts_in_same_session()
     {
         var f = Company(Plan("medium", "dev", "secretary"));
         Assert.Equal(Outcome.Approved, (await Go(f)).Outcome);
-        Assert.Equal(["sonnet", "opus", "gpt-6.2-sol", "haiku", "gemini-helium", "gemini-helium", "opus"], Models(f)); // tester và người review
+        // Tiếp nhận, phân tích, thiết kế dự án, hai phòng viết tài liệu (không có giao diện), chia việc, hai người làm, tester và người review, nghiệm thu.
+        Assert.Equal(["opus", "sonnet", "opus", "gpt-6.2-sol", "gemini-helium", "opus", "gpt-6.2-sol", "haiku", "gemini-helium", "gemini-helium", "opus"], Models(f));
         Assert.Equal("s", f.Calls[^1].R.SessionId);
-        Assert.Contains("BÁO CÁO CỦA ĐỒNG NGHIỆP", f.Calls[3].R.Prompt);
+        Assert.Contains("BÁO CÁO CỦA ĐỒNG NGHIỆP", f.Calls[7].R.Prompt);
     }
 
     [Fact] public async Task Reviewer_is_another_vendor()
@@ -189,11 +192,11 @@ public class CompanyTests
     {
         var f = Company(Plan("medium", "researcher", "dev"));
         await Go(f);
-        Assert.Equal([Access.ReadOnly, Access.Write], f.Calls.Skip(2).Take(2).Select(c => c.R.Access));
+        Assert.Equal([Access.ReadOnly, Access.Write], f.Calls.Where(c => c.R.Prompt.Contains("PHẦN VIỆC CỦA BẠN")).Take(2).Select(c => c.R.Access));
         f = Company("""{"level":"easy","tasks":[],"answer":"Có 2 hàm"}""");
-        Assert.Equal(Outcome.Answered, (await Go(f)).Outcome); Assert.Equal(2, f.Calls.Count);
+        Assert.Equal(Outcome.Answered, (await Go(f)).Outcome); Assert.Equal(3, f.Calls.Count);
         f = Company("", intake: """{"level":"easy","requirements":[],"answer":"Có 2 hàm"}""");
-        Assert.Equal(Outcome.Answered, (await Go(f)).Outcome); Assert.Single(f.Calls);
+        Assert.Equal(Outcome.Answered, (await Go(f)).Outcome); Assert.Equal(2, f.Calls.Count);
     }
 
     [Fact] public async Task Missing_vendor_is_replaced()
@@ -214,7 +217,7 @@ public class CompanyTests
     {
         var f = Company(Plan("medium", "junior_dev"));
         await Go(f, models: new() { [AgentKind.Codex] = "my-model" });
-        Assert.Equal(("my-model", null), f.Calls.Where(c => c.K == AgentKind.Codex).Select(c => (c.R.Model, c.R.Effort)).Single());
+        Assert.Equal(("my-model", null), f.Calls.Where(c => c.K == AgentKind.Codex).Select(c => (c.R.Model, c.R.Effort)).Distinct().Single());
     }
 
     [Fact] public async Task Other_modes_triage_first()

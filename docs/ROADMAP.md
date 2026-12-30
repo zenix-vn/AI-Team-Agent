@@ -32,6 +32,10 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 - [x] Trang công ty dạng văn phòng hoạt hình giả lập: sáu phòng, nhân vật tại bàn kèm bong bóng thoại, giấy tờ chuyển giữa các phòng, ngăn hồ sơ dự án, nhân viên và lịch nghỉ.
 - [x] Bước cắt giao diện: designer bàn giao ảnh thiết kế, nhân viên cắt giao diện tách asset và dựng mockup tĩnh, kỹ sư dùng lại mockup đó.
 - [x] Nghỉ ốm khi AI hết hạn mức: thông báo và lịch nghỉ, người khác nhận bàn giao tại cùng bàn, quyền giám đốc, công ty tạm đóng cửa rồi tự làm tiếp.
+- [x] Quy trình 12 bước với ba lần trình khách: hồ sơ thiết kế dự án, giao diện, sản phẩm. Góp ý được tiếp nhận, phân tích và bổ sung vào tài liệu có đánh số bản rồi trình lại.
+- [x] Khách duyệt hồ sơ xong thì các phòng Thiết kế, Kỹ thuật, Kiểm định phân tích phần của mình trước khi chia việc; phạm vi đổi ở bước duyệt giao diện thì chia lại phần việc còn lại.
+- [x] Làm lại các trang Tổng quan, Dự án, Git, Thiết kế, Lịch sử, Nhân sự, Cài đặt trên một bộ giao diện chung; sửa nhân viên ngay trong app.
+- [ ] Chạy trọn quy trình 12 bước với AI thật.
 - [ ] Kiểm tra tương phản, DPI, bàn phím.
 - [ ] Xác minh GitHub trực tuyến.
 

@@ -219,7 +219,7 @@ public partial class MainWindow
         }
     }
 
-    static string Price(double usd) => "≈ $" + usd.ToString(usd < 0.1 ? "0.0000" : "0.00", System.Globalization.CultureInfo.InvariantCulture);
+    static string Price(double usd) => "≈ $" + usd.ToString(usd == 0 ? "0" : usd < 0.1 ? "0.0000" : "0.00", System.Globalization.CultureInfo.InvariantCulture);
 
     void SetupProgress()
     {

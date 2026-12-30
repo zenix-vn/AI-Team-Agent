@@ -26,13 +26,17 @@ public partial class MainWindow
             try
             {
                 if (request.Brief == "") throw new IOException("Hãy mô tả thiết kế.");
-                request.DirectoryIn(Current);
+                var project = Current;
+                Studio.Create.IsEnabled = Studio.Fields.IsEnabled = false;
+                await Task.Run(() => request.DirectoryIn(project));
+                if (!Studio.IsVisible || Current != project || !Idle) return;
                 if (request.Kind == DesignKind.Image)
                 {
                     var agent = _agents[AgentKind.Codex];
                     if (!agent.Ready) throw new IOException("Tạo ảnh cần Codex đã cài, đăng nhập và bật trong Cài đặt.");
                     Studio.Create.IsEnabled = false;
                     var result = await CliRunner.CaptureAsync(agent.Exe!, ["features", "list"], TimeSpan.FromSeconds(8));
+                    if (!Studio.IsVisible || Current != project || !Idle) return;
                     if (result.Code != 0 || !System.Text.RegularExpressions.Regex.IsMatch(result.Out, @"(?m)^image_generation\s+\S+\s+true\s*$"))
                         throw new IOException("Codex chưa bật hoặc không xác minh được image_generation. Vẫn có thể tạo SVG và mockup.");
                 }
@@ -46,6 +50,8 @@ public partial class MainWindow
 
     void RefreshDesign()
     {
+        Studio.Stop.Visibility = _working ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        Studio.Create.Visibility = _working ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
         Studio.Refresh(Current, _pending);
         Studio.Merge.IsEnabled = Studio.Reject.IsEnabled = Idle && _pending != null;
     }

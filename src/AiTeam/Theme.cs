@@ -15,6 +15,13 @@ static class Theme
         ("InkBrush", "#3B2A4A", "#120B1E"),
         ("DangerBrush", "#B3261E", "#FF9A94"), ("ReadyBrush", "#23784A", "#86DE9B"), ("WarningBrush", "#8A5300", "#FFD27A"),
         ("AddedBackground", "#DDF3DF", "#1F4538"), ("RemovedBackground", "#FBE0DC", "#57293A"),
+        // Tên của Windows Fluent: ô chọn, hộp chọn và danh sách dùng cùng màu với app thay vì xanh mặc định.
+        ("AccentFillColorDefaultBrush", "#C2470F", "#FFB43A"), ("AccentFillColorSecondaryBrush", "#CC5F2D", "#F0A52E"), ("AccentFillColorTertiaryBrush", "#D57749", "#DB9424"),
+        ("CheckBoxCheckBackgroundFillChecked", "#C2470F", "#FFB43A"), ("CheckBoxCheckBackgroundFillCheckedPointerOver", "#CC5F2D", "#F0A52E"), ("CheckBoxCheckGlyphForegroundChecked", "#FFFFFF", "#33203F"),
+        ("CheckBoxCheckBackgroundStrokeChecked", "#C2470F", "#FFB43A"), ("CheckBoxCheckBackgroundStrokeCheckedPointerOver", "#CC5F2D", "#F0A52E"),
+        ("RadioButtonOuterEllipseCheckedFill", "#C2470F", "#FFB43A"), ("RadioButtonOuterEllipseCheckedStroke", "#C2470F", "#FFB43A"),
+        ("RadioButtonOuterEllipseCheckedFillPointerOver", "#CC5F2D", "#F0A52E"), ("RadioButtonOuterEllipseCheckedStrokePointerOver", "#CC5F2D", "#F0A52E"),
+        ("ComboBoxBackground", "#FFFBF2", "#30244A"), ("ComboBoxBorderBrush", "#D9BC8C", "#5B4886"),
         ("AgentClaude", "#B04A1C", "#FFAE88"), ("AgentCodex", "#0B7A55", "#74E0B4"), ("AgentGemini", "#2F57C4", "#A3C0FF")
     ];
 

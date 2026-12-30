@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using AiTeam.Core;
+using AiTeam.Views;
 using Microsoft.Win32;
 
 namespace AiTeam;
@@ -43,13 +44,13 @@ public partial class MainWindow : Window
         Theme.Apply(_s.Theme);
         _runner = new CliRunner(k => _exes.GetValueOrDefault(k));
         InitializeComponent();
+        Ui.OnError = Report;
         SetupDesign();
-        ThemeBox.SelectedIndex = _s.Theme switch { "Light" => 1, "Dark" => 2, _ => 0 };
         foreach (var k in Enum.GetValues<AgentKind>()) AddAgent(k);
         BuilderBox.Items.Add(new ComboBoxItem { Content = "Tự chọn AI theo việc" });
         foreach (var k in Enum.GetValues<AgentKind>()) BuilderBox.Items.Add(new ComboBoxItem { Content = CliLocator.Name(k) });
         BuilderBox.SelectedIndex = _s.Worker is { } w ? (int)w + 1 : 0;
-        LoadCatalog();
+        InitializePreferences();
         RoundsBox.SelectedIndex = Math.Clamp(_s.Rounds, 0, 3);
         ParallelBox.SelectedIndex = Math.Clamp(_s.Parallel, 1, 8) - 1;
         ApproveBox.IsChecked = _s.ApprovePlan;
@@ -69,82 +70,24 @@ public partial class MainWindow : Window
         if (_s.Theme is not ("Light" or "Dark")) Dispatcher.BeginInvoke(() => Theme.Apply(_s.Theme));
     }
 
-    void Theme_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (ThemeBox.SelectedIndex < 0) return;
-        var name = ThemeBox.SelectedIndex switch { 1 => "Light", 2 => "Dark", _ => "System" };
-        if (name == _s.Theme) return;
-        _s.Theme = name;
-        Theme.Apply(name);
-        Guard(_s.Save);
-    }
-
     void Navigate_Checked(object sender, RoutedEventArgs e)
     {
         if (Pages == null) return;
         var index = Nav.Children.IndexOf((UIElement)sender);
         for (var i = 0; i < Pages.Children.Count; i++)
             Pages.Children[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+        // Chỉ những trang làm việc trên một dự án mới cần thanh chọn dự án.
+        ShowProjectBar();
     }
-
-    void LoadCatalog()
-    {
-        _catalog = ModelCatalog.Default();
-        if (File.Exists(CatalogFile))
-            try { _catalog = ModelCatalog.FromJson(File.ReadAllText(CatalogFile)); }
-            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
-            { MessageBox.Show($"Bảng nhân sự bị lỗi nên app tạm dùng bảng mặc định:\n{CatalogFile}\n\n{ex.Message}", "Bảng nhân sự"); }
-        foreach (var (k, m) in _models) _catalog.Available[k] = m;
-        ShowStaff();
-    }
-
-    void ShowStaff()
-    {
-        StaffGrid.ItemsSource = _catalog.Staff.Select(s =>
-        {
-            var p = _catalog.Models.FirstOrDefault(m => m.Agent == s.Agent && m.Id == s.Model);
-            var pick = _catalog.Usable(s.Agent, s.Pick);
-            return new
-            {
-                s.Title, s.Dept, Ai = CliLocator.Name(s.Agent), s.Duties, State = OffOf(s) is { } off ? $"{LeaveBook.Why(off.Reason).Split(',')[0]}, {_leaves.When(off)}" : "đi làm",
-                Model = pick.Model == null ? $"{s.Model}: không có, dùng mặc định" : pick.ToString(),
-                Price = p == null ? "?" : FormattableString.Invariant($"${p.Input} / ${p.Output}")
-            };
-        }).ToList();
-    }
-
-    void EditCatalog_Click(object sender, RoutedEventArgs e) => Guard(() =>
-    {
-        Directory.CreateDirectory(Settings.Dir);
-        if (!File.Exists(CatalogFile)) File.WriteAllText(CatalogFile, ModelCatalog.Default().ToJson());
-        Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { CatalogFile } });
-        MessageBox.Show(this, "Lưu file xong thì vào Cài đặt, bấm Kiểm tra lại.\n\nMuốn về mặc định thì xoá file:\n" + CatalogFile, "Bảng nhân sự");
-    });
 
     void AddAgent(AgentKind k)
     {
         var name = CliLocator.Name(k);
-        var enabled = new CheckBox { Content = name, IsChecked = !_s.Disabled.Contains(k), FontWeight = FontWeights.SemiBold };
-        enabled.SetResourceReference(ForegroundProperty, "Agent" + k);
-        var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
-        var action = new Button { Visibility = Visibility.Collapsed, Margin = new(12, 0, 0, 0) };
+        var enabled = new CheckBox { Content = "Tham gia", IsChecked = !_s.Disabled.Contains(k) };
+        enabled.Style = (Style)SettingsHost.Resources["ParticipationSwitch"];
+        var status = Ui.Text("", 13, true);
+        var action = new Button();
         var model = new TextBox { Text = _s.Models.GetValueOrDefault(k, "") };
-        AutomationProperties.SetName(model, "Ép model của " + name);
-
-        var top = new DockPanel();
-        DockPanel.SetDock(action, Dock.Right);
-        DockPanel.SetDock(enabled, Dock.Left);
-        foreach (var c in new UIElement[] { action, enabled, status }) top.Children.Add(c);
-        var row = new DockPanel { Margin = new(0, 8, 0, 0) };
-        row.Children.Add(new TextBlock { Text = "Ép model", VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 12, 0) });
-        row.Children.Add(model);
-        var note = new TextBlock { Text = "Để trống thì app tự chọn model hợp với từng việc.", FontSize = 12, Margin = new(0, 6, 0, 0) };
-        note.SetResourceReference(StyleProperty, "Muted");
-        var body = new StackPanel();
-        foreach (var c in new UIElement[] { top, row, note }) body.Children.Add(c);
-        var card = new Border { Child = body, Margin = new(0, 0, 0, 10) };
-        card.SetResourceReference(StyleProperty, "Card");
-        AgentsPanel.Children.Add(card);
 
         var side = new TextBlock { Margin = new(0, 2, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis };
         TopStatus.Children.Add(side);
@@ -169,7 +112,7 @@ public partial class MainWindow : Window
 
         var v = new AgentView { Kind = k, Enabled = enabled, Status = status, Side = side, Action = action, Model = model, Live = live };
         action.Click += (_, _) => Guard(() => SetupAgent(v));
-        enabled.Click += (_, _) => ShowAgent(v);
+        enabled.Click += (_, _) => { ShowAgent(v, _checking); Guard(SaveSettings); };
         _agents[k] = v;
         ShowAgent(v, checking: true);
     }
@@ -177,7 +120,7 @@ public partial class MainWindow : Window
     void ShowAgent(AgentView v, bool checking = false)
     {
         var off = v.Enabled.IsChecked != true;
-        var (text, brush) = checking ? ("Đang kiểm tra…", "MutedBrush") : v.Exe == null ? ("Chưa có CLI", "DangerBrush")
+        var (text, brush) = checking ? ("Đang kiểm tra…", "MutedBrush") : v.Exe == null ? ("Chưa cài CLI", "DangerBrush")
             : !v.LoggedIn ? ("Chưa đăng nhập", "WarningBrush") : off ? ("Đang tắt", "MutedBrush")
             : _leaves.Of(v.Kind, null) is { } leave ? ($"{LeaveBook.Why(leave.Reason).Split(',')[0]}, {_leaves.When(leave)}", "WarningBrush") : ("Sẵn sàng", "ReadyBrush");
         v.Status.Text = text;
@@ -202,19 +145,30 @@ public partial class MainWindow : Window
         UpdateControls();
         try
         {
+            if (!_catalogReady) await LoadCatalog();
+            if (!IsLoaded) return;
             await Task.WhenAll(_agents.Values.Select(async v =>
             {
                 ShowAgent(v, checking: true);
                 v.Exe = await Task.Run(() => CliLocator.Find(v.Kind));
+                if (!IsLoaded) return;
                 _exes[v.Kind] = v.Exe;
                 v.LoggedIn = v.Exe != null && await Task.Run(() => CliLocator.IsLoggedInAsync(v.Kind, v.Exe));
                 if (v.LoggedIn && await Task.Run(() => ModelCatalog.DetectAsync(v.Kind, v.Exe!)) is { } models) _models[v.Kind] = models;
-                ShowAgent(v);
+                if (IsLoaded) ShowAgent(v);
             }));
-            LoadCatalog();
+            if (IsLoaded) await LoadCatalog();
         }
         catch (Exception ex) { Report(ex); }
-        finally { _checking = false; UpdateControls(); }
+        finally
+        {
+            _checking = false;
+            if (IsLoaded)
+            {
+                UpdateControls();
+                if (SettingsHost.IsVisible && _category == 1) _preferences.Content = Ui.Scroll(AgentPreferences());
+            }
+        }
     }
 
     async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
@@ -259,13 +213,16 @@ public partial class MainWindow : Window
     {
         _s.Project = Current;
         _s.Disabled = _agents.Values.Where(v => v.Enabled.IsChecked != true).Select(v => v.Kind).ToList();
+        var oldModels = _s.Models;
         _s.Models = _agents.Values.Where(v => v.Model.Text.Trim() != "").ToDictionary(v => v.Kind, v => v.Model.Text.Trim());
         _s.Mode = ModeBox.SelectedIndex;
         _s.Worker = Worker;
         _s.Rounds = RoundsBox.SelectedIndex;
         _s.Parallel = ParallelBox.SelectedIndex + 1;
         _s.ApprovePlan = ApproveBox.IsChecked == true;
-        _s.Save();
+        if (oldModels.Count != _s.Models.Count || oldModels.Any(x => _s.Models.GetValueOrDefault(x.Key) != x.Value))
+            RenderLeaves();
+        PersistSettings();
     }
 }
 

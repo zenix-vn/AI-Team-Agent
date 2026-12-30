@@ -12,10 +12,14 @@ public record WorkItem(string Id, string Staff, string Title, string Brief, bool
 /// <summary>Bản thiết kế dự án (Design) và phân công của giám đốc. Tasks rỗng và Answer có nội dung nghĩa là giám đốc trả lời luôn.</summary>
 public record WorkPlan(Level Level, string Summary, List<WorkItem> Tasks, List<string> Reviewers, string? Answer, string Design = "");
 
-public record Verdict(bool Approve, string Reason, List<WorkItem> Fixes, Dictionary<string, (bool Ok, string Note)> Checks);
+/// <summary>Bản thiết kế dự án trình khách trước khi chia việc. Interface: dự án có làm giao diện. Changes: đã sửa gì so với bản trước.</summary>
+public record Proposal(Level Level, string Summary, string Design, bool Interface, string Changes, string? Answer);
 
-/// <summary>Kết quả tiếp nhận. Small: việc nhỏ một người làm trọn, khỏi cần giám đốc lập kế hoạch.</summary>
-public record Intake(ProjectBrief Brief, Level Level, string Notes, WorkItem? Small, string? Answer);
+/// <summary>Scope: góp ý của khách làm thay đổi yêu cầu, nên phòng phân tích phải bổ sung hồ sơ.</summary>
+public record Verdict(bool Approve, string Reason, List<WorkItem> Fixes, Dictionary<string, (bool Ok, string Note)> Checks, bool Scope = false);
+
+/// <summary>Kết quả phân tích. Small: việc nhỏ một người làm trọn, khỏi cần giám đốc lập kế hoạch. Changes: đã sửa gì so với bản trước.</summary>
+public record Intake(ProjectBrief Brief, Level Level, string Notes, WorkItem? Small, string? Answer, string Changes = "");
 
 public partial class TeamRunner
 {
@@ -61,6 +65,16 @@ public partial class TeamRunner
         return new(ReadLevel(j), Text(j, "summary"), tasks, Strings(j, "reviewers"), answer == "" ? null : answer, Text(j, "design"));
     }
 
+    public static Proposal? ParseProposal(string text)
+    {
+        if (FindJson(text) is not { } j) return null;
+        var (summary, design, answer) = (Text(j, "summary"), Text(j, "design"), Text(j, "answer"));
+        if (summary == "" && design == "" && answer == "") return null;
+        return new(ReadLevel(j), summary, design, True(j, "interface"), Listed(j), answer != "" && design == "" ? answer : null);
+    }
+
+    static string Listed(JsonElement j) => string.Join("\n", Strings(j, "changes").Select(c => "- " + c));
+
     /// <summary>Kết quả kiểm thử, hoặc null nếu tester không trả về đúng định dạng.</summary>
     public static List<TestCase>? ParseTests(string text)
     {
@@ -79,7 +93,7 @@ public partial class TeamRunner
             ? ReadItem(s) with { Id = "T1", After = [], ReadOnly = false, Covers = [.. brief.Requirements.Select(r => r.Id)] } : null;
         var answer = Text(j, "answer");
         if (brief.Description == "" && brief.Requirements.Count == 0 && answer == "") return null;
-        return new(brief, ReadLevel(j), Text(j, "notes"), small, answer != "" && brief.Requirements.Count == 0 && small == null ? answer : null);
+        return new(brief, ReadLevel(j), Text(j, "notes"), small, answer != "" && brief.Requirements.Count == 0 && small == null ? answer : null, Listed(j));
     }
 
     /// <summary>Xếp việc sao cho việc nào cũng đứng sau những việc nó cần. Mã trùng, mã lạ và vòng lặp được gỡ bỏ.</summary>
@@ -115,7 +129,7 @@ public partial class TeamRunner
         return Text(j, "decision").ToLowerInvariant() switch
         {
             "approve" => new(true, Text(j, "reason"), [], checks),
-            "fix" => new(false, Text(j, "reason"), fixes, checks),
+            "fix" => new(false, Text(j, "reason"), fixes, checks, True(j, "scope")),
             _ => null
         };
     }
