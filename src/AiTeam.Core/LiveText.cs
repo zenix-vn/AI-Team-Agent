@@ -9,7 +9,7 @@ public static class LiveText
 {
     /// <summary>Bỏ phần gọi shell bao quanh lệnh thật.</summary>
     public static string Tool(string text) => Regex.Replace(
-        text.Replace("command_execution ", "Chạy: "), @"(?i)""?[^""\s:]*:?[^""]*?(?:pwsh|powershell|bash|cmd)(?:\.exe)?""?\s+(?:-NoProfile\s+)?(?:-Command|-lc|-c|/c)\s+", "");
+        text.Replace("command_execution ", "Chạy: ").Replace("image_generation", "Đang vẽ ảnh").Replace("view_image", "Đang xem ảnh").Replace("web_search ", "Tìm trên web: "), @"(?i)""?[^""\s:]*:?[^""]*?(?:pwsh|powershell|bash|cmd)(?:\.exe)?""?\s+(?:-NoProfile\s+)?(?:-Command|-lc|-c|/c)\s+", "");
 
     /// <summary>Đổi dòng kết luận dành cho app thành câu cho người đọc.</summary>
     public static string Verdict(string text) => Regex.Replace(text, @"(?im)^[ \t*]*KET_LUAN:[ \t]*(DAT|CAN_SUA)[ \t*]*(?=\r?$)",

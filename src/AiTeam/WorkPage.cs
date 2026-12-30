@@ -46,6 +46,8 @@ public partial class MainWindow
     void SetWorking(bool on)
     {
         _working = on;
+        // Đang làm thì không nhận yêu cầu mới, nhường chỗ cho văn phòng.
+        PromptArea.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         UpdateControls();
         RenderPage();
     }
@@ -90,8 +92,9 @@ public partial class MainWindow
                 if (conflicts.Count > 0)
                 {
                     if (mode == TeamMode.AskAll) mode = TeamMode.Company;
+                    // Công ty tự hợp nhất trước rồi mới nhận việc mới; chế độ một AI thì gửi chung một lần.
                     shown = $"Hợp nhất {conflicts.Count} file đã thay đổi ở cả hai phía: {string.Join(", ", conflicts)}" + (task == "" ? "" : "\n\n" + task);
-                    task = Workspace.MergePrompt(conflicts, ws.Request) + (task == "" ? "" : "\n\nVIỆC MỚI CẦN LÀM THÊM:\n" + task);
+                    if (mode != TeamMode.Company) task = Workspace.MergePrompt(conflicts, ws.Request) + (task == "" ? "" : "\n\nVIỆC MỚI CẦN LÀM THÊM:\n" + task);
                 }
                 else if (task == "") { StatusText.Text = "Đã ghép xong với bản mới của project, không cần nhóm sửa. Hãy xem lại rồi gộp."; return; }
             }
@@ -118,19 +121,25 @@ public partial class MainWindow
             var existing = design?.Files(ws.WorkDir).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _logFile = _history.CreateLog();
             foreach (var v in _agents.Values) v.Live.Clear();
+            var company = mode == TeamMode.Company;
             StartProgress();
-            Tabs.SelectedIndex = 0;
+            ProgressCard.Visibility = company ? Visibility.Collapsed : Visibility.Visible;
+            LiveTab.Visibility = company ? Visibility.Collapsed : Visibility.Visible;
+            Tabs.SelectedIndex = company ? 0 : 1;
+            var dossier = _board?.Brief?.ToText();
+            if (company) StartCompany();
             AddStage("Bạn", shown);
             var absent = _agents.Values.Where(v => v.Enabled.IsChecked == true && !v.Ready).Select(v => CliLocator.Name(v.Kind)).ToList();
             if (mode != TeamMode.Single && absent.Count > 0) notes.Add(string.Join(", ", absent) + " chưa sẵn sàng nên không tham gia lượt này.");
             if (notes.Count > 0) AddStage("Lưu ý", string.Join("\n", notes));
-            StatusText.Text = "Nhóm đang làm việc…";
+            StatusText.Text = company ? "Công ty đang làm việc…" : "Nhóm đang làm việc…";
 
-            var options = new TeamOptions(mode, builder, ready, RoundsBox.SelectedIndex, _s.Models, null, _catalog);
+            var options = new TeamOptions(mode, builder, ready, RoundsBox.SelectedIndex, _s.Models, null, _catalog, ParallelBox.SelectedIndex + 1, dossier, _leaves);
             team = new TeamRunner(_runner,
-                (k, ev) => Dispatcher.BeginInvoke(() => AddLive(k, ev)),
+                (k, ev) => { if (!company) Dispatcher.BeginInvoke(() => AddLive(k, ev)); },
                 (t, b) => Dispatcher.Invoke(() => AddStage(t, b)),
-                step => Dispatcher.Invoke(() => UpdateProgress(step)));
+                step => Dispatcher.Invoke(() => UpdateProgress(step)),
+                b => _board = b, AddWork, ApproveBox.IsChecked == true ? AskClientAsync : null);
             var r = await Task.Run(() => team.RunAsync(task, ws, options, token));
             if (design != null && r.Outcome != Outcome.Failed) await VerifyDesign(design, ws, existing!);
             result = r.Outcome switch
@@ -158,6 +167,7 @@ public partial class MainWindow
         finally
         {
             StopProgress();
+            if (_office.IsEnabled) StopCompany(project);
             try { if (ws is { Isolated: true }) await ShowPendingAsync(ws, keepEmpty: false); }
             catch (Exception ex) { StatusText.Text = PendingText.Text = "Không đọc được thay đổi: " + ex.Message; }
             try { if (_logFile != null) _history.Save(_logFile, new(started, _elapsed.Elapsed, project, mode, shown, result, summary, team?.EstimatedUsd)); }
@@ -165,10 +175,12 @@ public partial class MainWindow
             _cts.Dispose();
             _cts = null;
             SetWorking(false);
-            if (!IsActive) FlashWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle, true);
+            Attention();
             done.SetResult();
         }
     }
+
+    void Attention() { if (!IsActive) FlashWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle, true); }
 
     [DllImport("user32.dll")]
     static extern bool FlashWindow(IntPtr handle, bool invert);

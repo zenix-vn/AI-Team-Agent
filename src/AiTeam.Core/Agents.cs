@@ -19,6 +19,8 @@ public record AgentRequest(string Prompt, string WorkDir, Access Access, string?
 public record AgentResult(bool Ok, string Text, string? SessionId, string? Error)
 {
     public Usage Usage { get; init; } = Usage.Zero;
+    /// <summary>Hạn mức mà CLI báo kèm, null nếu không có.</summary>
+    public IReadOnlyList<LimitWindow>? Limits { get; init; }
 }
 
 public interface IAgentRunner
@@ -133,6 +135,9 @@ public class StreamState
     public bool LastStepFailed;
     public bool CutOffByDenial;
     public readonly StringBuilder AllText = new();
+    public List<LimitWindow>? Limits;
+    /// <summary>Lỗi CLI báo dọc đường, dùng khi nó thoát mà không nói lý do.</summary>
+    public string? Trouble;
 }
 
 public static class StreamParser
@@ -195,6 +200,9 @@ public static class StreamParser
                     }
                 }
                 break;
+            case "rate_limit_event":
+                if (r.TryGetProperty("rate_limit_info", out var info)) s.Limits = ClaudeLimits(info);
+                break;
             case "result":
                 s.Completed = true;
                 // "usage" chỉ tính lượt này, còn modelUsage và total_cost_usd cộng dồn cả phiên.
@@ -212,6 +220,23 @@ public static class StreamParser
         }
     }
 
+    static List<LimitWindow> ClaudeLimits(JsonElement info)
+    {
+        static LimitWindow One(string kind, JsonElement w)
+        {
+            DateTimeOffset? reset = Num(w, "resetsAt") is > 0 and var unix ? DateTimeOffset.FromUnixTimeSeconds(unix) : null;
+            var used = w.TryGetProperty("utilization", out var u) && u.TryGetDouble(out var d) ? d : 0;
+            var blocked = Str(w, "status") == "rejected" && Str(w, "isUsingOverage") != "true";
+            // "seven_day_opus" là hạn mức tuần tính riêng cho Opus.
+            var model = new[] { "opus", "sonnet", "haiku" }.FirstOrDefault(kind.Contains);
+            return new(kind.StartsWith("five_hour") ? "5 giờ" : kind.StartsWith("seven_day") ? "tuần" : kind, blocked ? 1 : used, reset, model, blocked);
+        }
+        var list = info.TryGetProperty("unifiedWindows", out var all) && all.ValueKind == JsonValueKind.Object
+            ? all.EnumerateObject().Where(w => w.Value.ValueKind == JsonValueKind.Object).Select(w => One(w.Name, w.Value)).ToList() : [];
+        if (!list.Any(w => w.Blocked) && Str(info, "rateLimitType") is { } type && One(type, info) is var main && (main.Blocked || list.Count == 0)) list.Add(main);
+        return list;
+    }
+
     static void Codex(JsonElement r, StreamState s, List<AgentEvent> o)
     {
         switch (Str(r, "type"))
@@ -227,7 +252,8 @@ public static class StreamParser
                 break;
             case "error":
                 // Có thể chỉ là lỗi mạng tạm thời mà Codex tự thử lại; kết quả cuối do turn.* quyết định.
-                o.Add(new(EventKind.Info, Short(Str(r, "message"), 500)));
+                s.Trouble = Str(r, "message");
+                o.Add(new(EventKind.Info, Short(s.Trouble, 500)));
                 break;
             case "item.started" or "item.completed":
                 if (!r.TryGetProperty("item", out var it)) return;
@@ -453,11 +479,12 @@ public class CliRunner(Func<AgentKind, string?> locate) : IAgentRunner
         ct.ThrowIfCancellationRequested();
 
         var usage = NewUsage(state);
+        var limits = agent == AgentKind.Codex && state.SessionId != null ? CodexLimits.Read(state.SessionId) : state.Limits;
         var text = (state.FinalText ?? state.AllText.ToString()).Trim();
         if (state.Error == null && state.Completed && text.Length > 0)
-            return (new(true, text, state.SessionId, null) { Usage = usage }, state.CutOffByDenial);
-        var error = state.Error ?? (stderr.Length > 0 ? stderr.ToString().Trim() : "CLI kết thúc mà không trả lời");
-        return (new(false, text, state.SessionId, error) { Usage = usage }, state.Error == null && state.CutOffByDenial);
+            return (new(true, text, state.SessionId, null) { Usage = usage, Limits = limits }, state.CutOffByDenial);
+        var error = state.Error ?? state.Trouble ?? (stderr.Length > 0 ? stderr.ToString().Trim() : "CLI kết thúc mà không trả lời");
+        return (new(false, text, state.SessionId, error) { Usage = usage, Limits = limits }, state.Error == null && state.CutOffByDenial);
     }
 
 }

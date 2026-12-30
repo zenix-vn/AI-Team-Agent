@@ -9,12 +9,13 @@ static class Theme
 {
     static readonly (string Key, string Light, string Dark)[] Palette =
     [
-        ("BackgroundBrush", "#F5F6F8", "#15171C"), ("SurfaceBrush", "#FFFFFF", "#1D2027"), ("RaisedBrush", "#ECEFF4", "#282C36"),
-        ("BorderBrush", "#D5DBE4", "#343946"), ("TextBrush", "#1A2130", "#E9EBF0"), ("MutedBrush", "#56627A", "#A3ABBA"),
-        ("AccentBrush", "#2B5FD9", "#7AA5FF"), ("OnAccentBrush", "#FFFFFF", "#0D1526"),
-        ("DangerBrush", "#B3261E", "#FF9A94"), ("ReadyBrush", "#0B6B4B", "#6FD6AE"), ("WarningBrush", "#8A5300", "#F5C26B"),
-        ("AddedBackground", "#E2F5EA", "#16352A"), ("RemovedBackground", "#FCE6E5", "#43272A"),
-        ("AgentClaude", "#A2441C", "#F2A583"), ("AgentCodex", "#0B6B4B", "#6FD6AE"), ("AgentGemini", "#2F57AD", "#A3C0FF")
+        ("BackgroundBrush", "#FBEFD9", "#231A32"), ("SurfaceBrush", "#FFFBF2", "#30244A"), ("RaisedBrush", "#F5E2C0", "#433463"),
+        ("BorderBrush", "#D9BC8C", "#5B4886"), ("TextBrush", "#3B2A4A", "#FBF3E4"), ("MutedBrush", "#6E5877", "#C6B8DC"),
+        ("AccentBrush", "#C2470F", "#FFB43A"), ("AccentEdgeBrush", "#86300A", "#C27A0E"), ("OnAccentBrush", "#FFFFFF", "#33203F"),
+        ("InkBrush", "#3B2A4A", "#120B1E"),
+        ("DangerBrush", "#B3261E", "#FF9A94"), ("ReadyBrush", "#23784A", "#86DE9B"), ("WarningBrush", "#8A5300", "#FFD27A"),
+        ("AddedBackground", "#DDF3DF", "#1F4538"), ("RemovedBackground", "#FBE0DC", "#57293A"),
+        ("AgentClaude", "#B04A1C", "#FFAE88"), ("AgentCodex", "#0B7A55", "#74E0B4"), ("AgentGemini", "#2F57C4", "#A3C0FF")
     ];
 
     public static bool SystemIsLight => Registry.GetValue(

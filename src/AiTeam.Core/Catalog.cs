@@ -29,10 +29,10 @@ public record Usage(long Input, long Cached, long Output, double? Usd)
 }
 
 /// <summary>
-/// Một nhân sự của công ty. Backup: ai làm thay khi người này không làm được. EscalateTo: ai nhận việc khi review chưa đạt.
+/// Một chức vụ của công ty; nhiều người cùng chức vụ có thể làm song song. Backup: ai làm thay khi người này không làm được. EscalateTo: ai nhận việc khi review chưa đạt.
 /// </summary>
 public record Staff(string Id, string Title, AgentKind Agent, string Model, string Effort, string Duties,
-    bool CanWrite, bool CanReview, string[] Backup, string? EscalateTo = null)
+    bool CanWrite, bool CanReview, string[] Backup, string? EscalateTo = null, string Dept = "")
 {
     [JsonIgnore] public Pick Pick => new(Model, Effort);
 }
@@ -55,28 +55,36 @@ public class ModelCatalog
     {
         Staff =
         [
-            new("director", "Giám đốc dự án", AgentKind.Claude, "opus", "medium",
-                "Nghiên cứu yêu cầu, chia việc, chọn người, nghiệm thu", false, false, ["senior_dev", "qa_lead"]),
+            new("director", "Giám đốc kỹ thuật", AgentKind.Claude, "opus", "medium",
+                "Thiết kế giải pháp, chia việc cho các phòng, nghiệm thu", false, false, ["senior_dev", "qa_lead"], null, "Ban giám đốc"),
+            new("analyst", "Chuyên viên phân tích yêu cầu", AgentKind.Claude, "sonnet", "medium",
+                "Tiếp nhận yêu cầu của chủ đầu tư, viết mô tả dự án và tiêu chí nghiệm thu", false, false, ["senior_dev", "qa_lead"], null, "Phòng Phân tích"),
             new("tech_lead", "Kỹ sư trưởng", AgentKind.Codex, "gpt-6.3-astra", "medium",
-                "Phần khó nhất, lỗi mà người khác không sửa được. Đắt nhất công ty, chỉ dùng khi thật cần", true, false, ["dev2", "qa_lead"]),
+                "Phần khó nhất, lỗi mà người khác không sửa được. Đắt nhất công ty, chỉ dùng khi thật cần", true, false, ["dev2", "qa_lead"], null, "Phòng Kỹ thuật"),
             new("senior_dev", "Kỹ sư cao cấp", AgentKind.Codex, "gpt-6.2-sol", "high",
-                "Tính năng nhiều phần liên quan, sửa lỗi khó, tái cấu trúc", true, true, ["dev2", "qa_lead"], "tech_lead"),
+                "Tính năng nhiều phần liên quan, sửa lỗi khó, tái cấu trúc", true, true, ["dev2", "qa_lead"], "tech_lead", "Phòng Kỹ thuật"),
             new("dev", "Kỹ sư phần mềm", AgentKind.Codex, "gpt-6.2-sol", "medium",
-                "Tính năng và lỗi thông thường", true, true, ["dev2", "qa"], "senior_dev"),
+                "Tính năng và lỗi thông thường", true, true, ["dev2", "qa"], "senior_dev", "Phòng Kỹ thuật"),
             new("dev2", "Kỹ sư phần mềm 2", AgentKind.Claude, "sonnet", "medium",
-                "Như Kỹ sư phần mềm, nhưng dùng hạn mức Claude; cũng review được", true, true, ["dev", "qa"], "senior_dev"),
+                "Như Kỹ sư phần mềm, nhưng dùng hạn mức Claude; cũng review được", true, true, ["dev", "qa"], "senior_dev", "Phòng Kỹ thuật"),
             new("junior_dev", "Lập trình viên", AgentKind.Codex, "gpt-6-luna", "high",
-                "Sửa nhỏ, phạm vi hẹp, mô tả rõ ràng. Rất rẻ", true, false, ["secretary", "qa"], "dev"),
-            new("designer", "Chuyên viên giao diện và nội dung", AgentKind.Codex, "gpt-6.1-terra", "medium",
-                "Giao diện, CSS, bố cục, nội dung hiển thị, tài liệu dài", true, false, ["dev2", "qa"], "dev"),
+                "Sửa nhỏ, phạm vi hẹp, mô tả rõ ràng. Rất rẻ", true, false, ["secretary", "qa"], "dev", "Phòng Kỹ thuật"),
+            new("designer", "Thiết kế giao diện", AgentKind.Codex, "gpt-6.1-terra", "medium",
+                "Vẽ bản thiết kế hoàn chỉnh cho từng màn hình, bố cục, màu, chữ, nội dung hiển thị, logo và icon SVG", true, false, ["dev2", "qa"], "dev", "Phòng Thiết kế"),
+            new("artist", "Họa sĩ đồ họa", AgentKind.Codex, "gpt-6-luna", "high",
+                "Tạo ảnh PNG: minh hoạ, ảnh nền, ảnh sản phẩm. Chỉ người này tạo được ảnh", true, false, [], null, "Phòng Thiết kế"),
+            new("cutter", "Nhân viên cắt giao diện", AgentKind.Codex, "gpt-6.2-sol", "medium",
+                "Cắt bản thiết kế đã duyệt thành asset (ảnh, icon, biến màu và chữ) rồi dựng mockup tĩnh cho kỹ sư dùng lại", true, false, ["dev2", "qa"], "senior_dev", "Phòng Thiết kế"),
             new("researcher", "Chuyên viên nghiên cứu", AgentKind.Gemini, "gemini-helium", "low",
-                "Chỉ đọc: khảo sát nhiều file, tóm tắt code cho người khác", false, false, ["secretary", "junior_dev"]),
+                "Chỉ đọc: khảo sát nhiều file, tóm tắt code cho người khác", false, false, ["secretary", "junior_dev"], null, "Phòng Phân tích"),
+            new("tester", "Kiểm thử viên", AgentKind.Gemini, "gemini-helium", "medium",
+                "Viết ca kiểm thử theo tiêu chí nghiệm thu và chạy thử sản phẩm. Công ty tự gọi, không cần giao việc", true, false, ["dev2", "dev"], null, "Phòng Kiểm định"),
             new("qa", "Nhân viên kiểm định", AgentKind.Gemini, "gemini-helium", "medium",
-                "Review việc nhỏ và vừa", true, true, ["dev2", "dev"], "senior_dev"),
+                "Review việc nhỏ và vừa", true, true, ["dev2", "dev"], "senior_dev", "Phòng Kiểm định"),
             new("qa_lead", "Trưởng phòng kiểm định", AgentKind.Gemini, "gemini-4-neon", "medium",
-                "Review việc khó: bảo mật, dữ liệu, chạy song song", true, true, ["dev2", "senior_dev"], "tech_lead"),
-            new("secretary", "Thư ký", AgentKind.Claude, "haiku", "medium",
-                "Ghi chú thay đổi, sửa chữ, tài liệu ngắn. Rất rẻ", true, false, ["junior_dev", "qa"], "dev")
+                "Review việc khó: bảo mật, dữ liệu, chạy song song", true, true, ["dev2", "senior_dev"], "tech_lead", "Phòng Kiểm định"),
+            new("secretary", "Biên tập tài liệu", AgentKind.Claude, "haiku", "medium",
+                "README, hướng dẫn, ghi chú thay đổi, sửa chữ. Rất rẻ", true, false, ["junior_dev", "qa"], "dev", "Phòng Tài liệu")
         ],
         Order = new()
         {
@@ -149,8 +157,9 @@ public class ModelCatalog
             if (string.IsNullOrWhiteSpace(s?.Id)) throw new JsonException($"Nhân sự thứ {i + 1} thiếu Id.");
             if (!ids.Add(s.Id.Trim())) throw new JsonException($"Trùng Id nhân sự: {s.Id}.");
             c.Staff[i] = s with { Id = s.Id.Trim(), Backup = s.Backup ?? [], Title = s.Title ?? s.Id,
-                Model = s.Model ?? "", Effort = s.Effort ?? "", Duties = s.Duties ?? "" };
+                Model = s.Model ?? "", Effort = s.Effort ?? "", Duties = s.Duties ?? "", Dept = s.Dept ?? "" };
         }
+        Modernize(c, d);
         if (!c.Staff.Skip(1).Any(s => s.CanWrite))
             throw new JsonException("Cần ít nhất một nhân viên ngoài giám đốc có quyền sửa file (CanWrite).");
         foreach (var (r, o) in d.Order) c.Order.TryAdd(r, o);
@@ -161,6 +170,24 @@ public class ModelCatalog
         }
         if (c.Models.Count == 0) c.Models = d.Models;
         return c;
+    }
+
+    // Bảng lưu từ bản cũ chưa có phòng ban: điền phòng theo Id, bổ sung chức vụ mới, giữ nguyên model người dùng đã chọn.
+    static void Modernize(ModelCatalog c, ModelCatalog d)
+    {
+        var old = c.Staff.All(s => s.Dept == "");
+        if (old && c.Staff.Count(s => d.Find(s.Id) != null) >= 8)
+        {
+            Dictionary<string, string> renamed = new()
+            {
+                ["Giám đốc dự án"] = "director", ["Chuyên viên giao diện và nội dung"] = "designer", ["Thư ký"] = "secretary"
+            };
+            c.Staff = c.Staff.Select(s => renamed.GetValueOrDefault(s.Title) == s.Id && d.Find(s.Id) is { } now ? s with { Title = now.Title, Duties = now.Duties } : s)
+                .Concat(d.Staff.Where(s => c.Find(s.Id) == null)).ToList();
+        }
+        for (var i = 0; i < c.Staff.Count; i++)
+            if (c.Staff[i] is { Dept: "" } s)
+                c.Staff[i] = s with { Dept = d.Find(s.Id)?.Dept ?? (i == 0 ? "Ban giám đốc" : s.CanWrite ? "Phòng Kỹ thuật" : s.CanReview ? "Phòng Kiểm định" : "Phòng Phân tích") };
     }
 
     public Pick Choose(AgentKind agent, Role role, Level level)

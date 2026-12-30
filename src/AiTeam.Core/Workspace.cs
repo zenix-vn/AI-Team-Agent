@@ -167,9 +167,12 @@ public partial class Workspace : IDisposable
     public async Task<string> DiffAsync(string? file = null)
     {
         if (!Isolated) return "";
-        EnsureLocked();
-        await MustAsync(WorktreeRoot!, "add", "-A");
-        return await PreviewAsync(file);
+        // Có thể có người đang mở bàn mới từ bản chung, Git không cho hai lệnh cùng ghi index.
+        return await SharedAsync(async () =>
+        {
+            await MustAsync(WorktreeRoot!, "add", "-A");
+            return await PreviewAsync(file);
+        });
     }
 
     // Dùng index đã lấy từ ChangesAsync để chuyển file mà không tranh khoá git add.
@@ -183,8 +186,7 @@ public partial class Workspace : IDisposable
     public async Task<List<FileChange>> ChangesAsync()
     {
         if (!Isolated) return [];
-        EnsureLocked();
-        await MustAsync(WorktreeRoot!, "add", "-A");
+        await SharedAsync(() => MustAsync(WorktreeRoot!, "add", "-A"));
         var status = (await MustAsync(WorktreeRoot!, [.. DiffArgs, "--name-status", "-z", BaseCommit!, "--"])).Split('\0');
         var stats = (await MustAsync(WorktreeRoot!, [.. DiffArgs, "--numstat", "-z", BaseCommit!, "--"])).Split('\0');
         var result = new List<FileChange>();
@@ -235,11 +237,17 @@ public partial class Workspace : IDisposable
     {
         var (ours, _) = await SnapshotAsync(RepoRoot!);
         var team = await CommitTreeAsync(RepoRoot!, teamTree, BaseCommit!, "AI Team: thay đổi của nhóm");
+        var (merged, conflicts) = await MergeTreesAsync(BaseCommit!, ours, team);
+        return (ours, merged, conflicts);
+    }
+
+    async Task<(string Merged, List<string> Conflicts)> MergeTreesAsync(string from, string ours, string theirs)
+    {
         var r = await GitAsync(RepoRoot!, null, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z",
-            "--merge-base=" + BaseCommit, ours, team);
+            "--merge-base=" + from, ours, theirs);
         if (r.Code is not (0 or 1)) throw new InvalidOperationException("git merge-tree lỗi: " + r.Err.Trim());
         var parts = r.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        return (ours, parts[0], parts.Skip(1).Distinct().ToList());
+        return (parts[0], parts.Skip(1).Distinct().ToList());
     }
 
     // Cây gồm bản gốc cộng các file được chọn.
@@ -343,6 +351,7 @@ public partial class Workspace : IDisposable
     {
         if (!Isolated) return;
         EnsureLocked();
+        await CloseDesksAsync();
         await MustAsync(RepoRoot!, "worktree", "remove", "--force", "--", WorktreeRoot!);
         try { File.Delete(WorktreeRoot + ".json"); }
         finally { Dispose(); }

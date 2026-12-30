@@ -1,7 +1,7 @@
 <Window x:Class="AiTeam.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:AiTeam" xmlns:views="clr-namespace:AiTeam.Views"
-        Title="AI Team" Icon="app.ico" Width="1360" Height="860" MinWidth="980" MinHeight="620" WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}" FontSize="14">
+        Title="AI Team" Icon="app.ico" Width="1440" Height="920" MinWidth="980" MinHeight="620" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="{StaticResource BodyFont}" FontSize="14.5">
   <Window.Resources>
     <local:LeafConverter x:Key="Leaf"/>
   </Window.Resources>
@@ -14,27 +14,27 @@
     <!-- Điều hướng -->
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" Padding="10,16">
       <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="AI Team" FontSize="18" FontWeight="Bold" Margin="11,0,0,16"/>
+        <TextBlock DockPanel.Dock="Top" Text="AI Team" FontFamily="{StaticResource HeadingFont}" FontSize="26" FontWeight="Bold" Margin="11,0,0,8"/>
         <StackPanel DockPanel.Dock="Bottom" Margin="11,0,0,0">
           <TextBlock Text="Thành viên" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,4"/>
           <StackPanel x:Name="TopStatus"/>
         </StackPanel>
         <StackPanel x:Name="Nav">
-          <RadioButton x:Name="OverviewNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE80F;" Content="Tổng quan" Checked="Navigate_Checked"/>
-          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE8B7;" Content="Dự án" Checked="Navigate_Checked"/>
-          <RadioButton x:Name="WorkNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE8BD;" Content="Làm việc" Checked="Navigate_Checked" IsChecked="True"/>
-          <RadioButton x:Name="GitNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE8AB;" Content="Git" Checked="Navigate_Checked"/>
-          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE790;" Content="Thiết kế" Checked="Navigate_Checked"/>
-          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE81C;" Content="Lịch sử" Checked="Navigate_Checked"/>
-          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE716;" Content="Nhân sự" Checked="Navigate_Checked"/>
-          <RadioButton x:Name="SettingsNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="&#xE713;" Content="Cài đặt" Checked="Navigate_Checked"/>
+          <RadioButton x:Name="OverviewNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_home.png" Content="Tổng quan" Checked="Navigate_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_folder.png" Content="Dự án" Checked="Navigate_Checked"/>
+          <RadioButton x:Name="WorkNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_desk.png" Content="Làm việc" Checked="Navigate_Checked" IsChecked="True"/>
+          <RadioButton x:Name="GitNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_branch.png" Content="Git" Checked="Navigate_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_palette.png" Content="Thiết kế" Checked="Navigate_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_history.png" Content="Lịch sử" Checked="Navigate_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_people.png" Content="Nhân sự" Checked="Navigate_Checked"/>
+          <RadioButton x:Name="SettingsNav" Style="{StaticResource NavButton}" GroupName="Nav" Tag="/Assets/office/icon_gear.png" Content="Cài đặt" Checked="Navigate_Checked"/>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <DockPanel Grid.Column="1" Margin="20,14,20,14">
       <!-- Dự án đang mở -->
-      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
         <Button x:Name="BrowseButton" DockPanel.Dock="Right" Content="Mở thư mục khác…" Click="Browse_Click" Margin="10,0,0,0"/>
         <TextBlock Text="Dự án" VerticalAlignment="Center" Margin="0,0,10,0"/>
         <ComboBox x:Name="ProjectBox" SelectionChanged="ProjectChanged" AutomationProperties.Name="Dự án đang mở" MaxDropDownHeight="520">
@@ -53,7 +53,7 @@
         <views:WorkView>
           <DockPanel>
             <!-- Ô giao việc -->
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
               <Border x:Name="PendingBar" Style="{StaticResource Card}" BorderBrush="{DynamicResource AccentBrush}" Padding="14,8" Margin="0,0,0,10" Visibility="Collapsed">
                 <DockPanel>
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -65,11 +65,11 @@
               </Border>
               <Border Style="{StaticResource Card}" Padding="6">
                 <StackPanel>
-                  <Grid>
-                    <TextBox x:Name="PromptBox" TextAlignment="Left" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="220" BorderThickness="0" Background="Transparent"
+                  <Grid x:Name="PromptArea">
+                    <TextBox x:Name="PromptBox" TextAlignment="Left" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" MaxHeight="220" BorderThickness="0" Background="Transparent"
                              Foreground="{DynamicResource TextBrush}" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                              PreviewKeyDown="Prompt_KeyDown" AutomationProperties.Name="Việc cần làm"/>
-                    <TextBlock Text="Mô tả việc cần làm. Nhóm sẽ tự nghiên cứu, chia việc và review." Margin="12,7" IsHitTestVisible="False">
+                    <TextBlock Text="Mô tả điều bạn muốn có. Công ty sẽ phân tích, thiết kế, trình bạn duyệt rồi mới làm." Margin="12,7" IsHitTestVisible="False">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
                           <Setter Property="Visibility" Value="Collapsed"/>
@@ -85,8 +85,8 @@
                       <Button x:Name="StopButton" Style="{StaticResource DangerButton}" Content="Dừng" MinWidth="80" Margin="8,0,0,0" Click="Stop_Click"/>
                       <Button x:Name="RunButton" Style="{StaticResource PrimaryButton}" Content="Chạy" MinWidth="96" Margin="8,0,0,0" Click="Run_Click" ToolTip="Ctrl+Enter"/>
                     </StackPanel>
-                    <ComboBox x:Name="ModeBox" Width="230" SelectionChanged="Mode_Changed" AutomationProperties.Name="Cách làm việc">
-                      <ComboBoxItem Content="Công ty (giám đốc giao việc)"/>
+                    <ComboBox x:Name="ModeBox" Width="190" SelectionChanged="Mode_Changed" AutomationProperties.Name="Cách làm việc">
+                      <ComboBoxItem Content="Công ty phần mềm"/>
                       <ComboBoxItem Content="Hỏi cả nhóm (chỉ đọc)"/>
                       <ComboBoxItem Content="Một AI làm"/>
                     </ComboBox>
@@ -98,17 +98,25 @@
                       <ComboBox x:Name="RoundsBox" Width="64" AutomationProperties.Name="Số vòng sửa tối đa">
                         <ComboBoxItem Content="0"/><ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/>
                       </ComboBox>
+                      <TextBlock x:Name="ParallelLabel" Text="Người làm cùng lúc" VerticalAlignment="Center" Margin="14,0,8,0"/>
+                      <ComboBox x:Name="ParallelBox" Width="64" AutomationProperties.Name="Số người làm cùng lúc" ToolTip="Nhiều người thì nhanh hơn nhưng tốn hạn mức và máy nặng hơn">
+                        <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="5"/><ComboBoxItem Content="6"/><ComboBoxItem Content="7"/><ComboBoxItem Content="8"/>
+                      </ComboBox>
+                      <CheckBox x:Name="ApproveBox" Content="Trình tôi duyệt" ToolTip="Công ty dừng lại chờ bạn duyệt bản phân tích và thiết kế dự án, rồi chờ bạn nghiệm thu sản phẩm trước khi bàn giao" Margin="14,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <TextBlock x:Name="ModeHint" Style="{StaticResource Muted}" FontSize="12" MaxHeight="34" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0,8,0"/>
                   </DockPanel>
                 </StackPanel>
               </Border>
-              <TextBlock x:Name="StatusText" Style="{StaticResource Muted}" Margin="4,8,0,0" MaxHeight="40" TextTrimming="CharacterEllipsis"
+              <TextBlock x:Name="StatusText" Style="{StaticResource Muted}" Margin="4,5,0,0" MaxHeight="40" TextTrimming="CharacterEllipsis"
                          ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="Sẵn sàng nhận việc."/>
             </StackPanel>
 
             <TabControl x:Name="Tabs" AutomationProperties.Name="Khu vực làm việc">
-              <TabItem Header="Trao đổi của nhóm">
+              <TabItem Header="Công ty">
+                <views:CompanyView x:Name="Office"/>
+              </TabItem>
+              <TabItem Header="Nhật ký trao đổi">
                 <DockPanel Margin="0,8,0,0">
                   <Border x:Name="ProgressCard" DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,8" Visibility="Collapsed">
                     <DockPanel>
@@ -151,7 +159,7 @@
                   </Grid>
                 </DockPanel>
               </TabItem>
-              <TabItem Header="Từng AI đang làm gì">
+              <TabItem x:Name="LiveTab" Header="Từng AI đang làm gì">
                 <UniformGrid x:Name="LivePanel" Rows="1" Margin="-5,8,-5,0"/>
               </TabItem>
               <TabItem x:Name="DiffTab" Header="Thay đổi">
@@ -207,9 +215,10 @@
               <Button DockPanel.Dock="Right" Content="Sửa bảng nhân sự…" Click="EditCatalog_Click" VerticalAlignment="Top" Margin="16,0,0,0"/>
               <StackPanel>
                 <TextBlock Style="{StaticResource PageTitle}" Text="Nhân sự" Margin="0,0,0,4"/>
-                <TextBlock Style="{StaticResource Muted}" Text="Giám đốc chọn người rẻ nhất làm tốt từng việc. Giá là USD cho 1 triệu token theo bảng giá API, dùng để so sánh; gói thuê bao thì trừ vào hạn mức."/>
+                <TextBlock Style="{StaticResource Muted}" Text="Mỗi chức vụ có thể có nhiều người làm cùng lúc. Giám đốc chọn người rẻ nhất làm tốt từng việc. Giá là USD cho 1 triệu token theo bảng giá API, dùng để so sánh; gói thuê bao thì trừ vào hạn mức."/>
               </StackPanel>
             </DockPanel>
+            <ContentControl x:Name="LeavePage" DockPanel.Dock="Top" Focusable="False" Margin="0,0,-10,14"/>
             <DataGrid x:Name="StaffGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" GridLinesVisibility="Horizontal"
                       VerticalAlignment="Top" Foreground="{DynamicResource TextBrush}" Background="{DynamicResource SurfaceBrush}" RowBackground="{DynamicResource SurfaceBrush}" AutomationProperties.Name="Bảng nhân sự">
               <DataGrid.Resources>
@@ -217,8 +226,10 @@
               </DataGrid.Resources>
               <DataGrid.Columns>
                 <DataGridTextColumn Header="Chức vụ" Binding="{Binding Title}" Width="235" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Phòng" Binding="{Binding Dept}" Width="140" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="AI" Binding="{Binding Ai}" Width="165" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="205" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Hôm nay" Binding="{Binding State}" Width="150" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Vào / ra" Binding="{Binding Price}" Width="105" ElementStyle="{StaticResource Cell}"/>
                 <DataGridTextColumn Header="Phụ trách" Binding="{Binding Duties}" Width="*" MinWidth="200" ElementStyle="{StaticResource Cell}"/>
               </DataGrid.Columns>

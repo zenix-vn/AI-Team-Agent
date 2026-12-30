@@ -106,6 +106,7 @@ public partial class MainWindow
                 foreach (var a in _agents.Values) a.Live.Clear();
                 PromptBox.Clear();
                 StatusText.Text = path == "" ? "Hãy chọn dự án ở phía trên." : "Sẵn sàng nhận việc.";
+                ShowBoard(path == "" ? null : _boards.Load(path));
                 HidePending();
                 if (path != "" && _waiting.LastOrDefault(w => SamePath(w.Workspace.ProjectDir, path)) is { } waiting) OpenPendingAsync(waiting);
             }

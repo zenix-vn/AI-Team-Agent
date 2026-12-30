@@ -94,18 +94,21 @@ public class CompanyTests
 {
     static readonly AgentKind[] All = Enum.GetValues<AgentKind>();
     static AgentResult Ok(string t) => new(true, t, "s", null);
+    static bool IsIntake(AgentRequest r) => r.Prompt.StartsWith("Bạn là Chuyên viên phân tích");
     static bool IsPlan(AgentRequest r) => r.Prompt.StartsWith("Bạn là Giám đốc");
     static bool IsReview(AgentRequest r) => r.Prompt.StartsWith("Review");
     static bool IsJudge(AgentRequest r) => r.Prompt.StartsWith("Nhân viên đã làm xong");
+    const string Hired = """{"name":"Dự án","description":"d","requirements":[{"id":"R1","title":"y","accept":"a"}],"level":"medium"}""";
+    const string Small = """{"description":"d","level":"easy","small":{"staff":"junior_dev","title":"t","brief":"b"}}""";
     const string Approve = """{"decision":"approve","reason":"ok"}""";
 
     static string Plan(string level, params string[] staff) =>
         $$"""Đây: {"level":"{{level}}","summary":"s","tasks":[{{string.Join(",", staff.Select(x => $$"""{"staff":"{{x}}","title":"{{x}}","brief":"b"}"""))}}],"reviewers":["qa"]}""";
 
-    static Fake Company(string plan, Func<int, string>? review = null, Func<int, string>? judge = null)
+    static Fake Company(string plan, Func<int, string>? review = null, Func<int, string>? judge = null, string intake = Hired)
     {
         int n = 0, m = 0;
-        return new((_, r) => Ok(IsPlan(r) ? plan : IsReview(r) ? (review ?? (_ => TeamRunner.Pass))(Interlocked.Increment(ref n))
+        return new((_, r) => Ok(IsIntake(r) ? intake : IsPlan(r) ? plan : IsReview(r) ? (review ?? (_ => TeamRunner.Pass))(Interlocked.Increment(ref n))
             : IsJudge(r) ? (judge ?? (_ => Approve))(Interlocked.Increment(ref m)) : "xong"));
     }
 
@@ -118,9 +121,9 @@ public class CompanyTests
 
     [Fact] public async Task Easy_job_skips_directors_second_look()
     {
-        var f = Company(Plan("easy", "junior_dev"));
+        var f = Company("", intake: Small);
         Assert.Equal(Outcome.Approved, (await Go(f)).Outcome);
-        Assert.Equal(["opus", "gpt-6-luna", "gemini-helium"], Models(f));
+        Assert.Equal(["sonnet", "gpt-6-luna", "gemini-helium"], Models(f));
         Assert.Equal([Access.ReadOnly, Access.Write, Access.ReadOnly], f.Calls.Select(c => c.R.Access));
     }
 
@@ -128,9 +131,9 @@ public class CompanyTests
     {
         var f = Company(Plan("medium", "dev", "secretary"));
         Assert.Equal(Outcome.Approved, (await Go(f)).Outcome);
-        Assert.Equal(["opus", "gpt-6.2-sol", "haiku", "gemini-helium", "opus"], Models(f));
+        Assert.Equal(["sonnet", "opus", "gpt-6.2-sol", "haiku", "gemini-helium", "gemini-helium", "opus"], Models(f)); // tester và người review
         Assert.Equal("s", f.Calls[^1].R.SessionId);
-        Assert.Contains("BÁO CÁO CỦA ĐỒNG NGHIỆP", f.Calls[2].R.Prompt);
+        Assert.Contains("BÁO CÁO CỦA ĐỒNG NGHIỆP", f.Calls[3].R.Prompt);
     }
 
     [Fact] public async Task Reviewer_is_another_vendor()
@@ -186,8 +189,10 @@ public class CompanyTests
     {
         var f = Company(Plan("medium", "researcher", "dev"));
         await Go(f);
-        Assert.Equal([Access.ReadOnly, Access.Write], f.Calls.Skip(1).Take(2).Select(c => c.R.Access));
+        Assert.Equal([Access.ReadOnly, Access.Write], f.Calls.Skip(2).Take(2).Select(c => c.R.Access));
         f = Company("""{"level":"easy","tasks":[],"answer":"Có 2 hàm"}""");
+        Assert.Equal(Outcome.Answered, (await Go(f)).Outcome); Assert.Equal(2, f.Calls.Count);
+        f = Company("", intake: """{"level":"easy","requirements":[],"answer":"Có 2 hàm"}""");
         Assert.Equal(Outcome.Answered, (await Go(f)).Outcome); Assert.Single(f.Calls);
     }
 
@@ -255,7 +260,8 @@ public class CatalogTests
         {
             Assert.Contains(c.Models, m => m.Agent == s.Agent && m.Id == s.Model);
             Assert.All(s.Backup, b => Assert.NotNull(c.Find(b)));
-            if (s.CanWrite) Assert.Contains(s.Backup, b => c.Find(b)!.CanWrite && c.Find(b)!.Agent != s.Agent);
+            Assert.Contains(s.Dept, CompanyBoard.Departments);
+            if (s.CanWrite && s.Id != "artist") Assert.Contains(s.Backup, b => c.Find(b)!.CanWrite && c.Find(b)!.Agent != s.Agent);
             if (s.EscalateTo != null) Assert.True(c.Find(s.EscalateTo)!.CanWrite);
         }
     }

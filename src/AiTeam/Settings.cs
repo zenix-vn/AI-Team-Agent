@@ -20,6 +20,9 @@ public class Settings
     /// <summary>Dùng cho chế độ một AI làm; null là để app chọn.</summary>
     public AgentKind? Worker { get; set; }
     public int Rounds { get; set; } = 2;
+    /// <summary>Số nhân viên làm cùng lúc ở chế độ công ty.</summary>
+    public int Parallel { get; set; } = 4;
+    public bool ApprovePlan { get; set; } = true;
     /// <summary>Tuỳ chọn: file JSON dạng {"projects":[{"path":"..."}]} để hiện sẵn danh sách project.</summary>
     public string HubFile { get; set; } = "";
 

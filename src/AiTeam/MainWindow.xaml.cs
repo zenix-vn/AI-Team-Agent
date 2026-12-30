@@ -51,9 +51,12 @@ public partial class MainWindow : Window
         BuilderBox.SelectedIndex = _s.Worker is { } w ? (int)w + 1 : 0;
         LoadCatalog();
         RoundsBox.SelectedIndex = Math.Clamp(_s.Rounds, 0, 3);
+        ParallelBox.SelectedIndex = Math.Clamp(_s.Parallel, 1, 8) - 1;
+        ApproveBox.IsChecked = _s.ApprovePlan;
         ModeBox.SelectedIndex = Math.Clamp(_s.Mode, 0, 2);
         InitializeProjects();
         SetupProgress();
+        SetupCompany();
         UpdateControls();
 
         SystemEvents.UserPreferenceChanged += SystemThemeChanged;
@@ -92,13 +95,18 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
             { MessageBox.Show($"Bảng nhân sự bị lỗi nên app tạm dùng bảng mặc định:\n{CatalogFile}\n\n{ex.Message}", "Bảng nhân sự"); }
         foreach (var (k, m) in _models) _catalog.Available[k] = m;
+        ShowStaff();
+    }
+
+    void ShowStaff()
+    {
         StaffGrid.ItemsSource = _catalog.Staff.Select(s =>
         {
             var p = _catalog.Models.FirstOrDefault(m => m.Agent == s.Agent && m.Id == s.Model);
             var pick = _catalog.Usable(s.Agent, s.Pick);
             return new
             {
-                s.Title, Ai = CliLocator.Name(s.Agent), s.Duties,
+                s.Title, s.Dept, Ai = CliLocator.Name(s.Agent), s.Duties, State = OffOf(s) is { } off ? $"{LeaveBook.Why(off.Reason).Split(',')[0]}, {_leaves.When(off)}" : "đi làm",
                 Model = pick.Model == null ? $"{s.Model}: không có, dùng mặc định" : pick.ToString(),
                 Price = p == null ? "?" : FormattableString.Invariant($"${p.Input} / ${p.Output}")
             };
@@ -166,11 +174,12 @@ public partial class MainWindow : Window
         ShowAgent(v, checking: true);
     }
 
-    static void ShowAgent(AgentView v, bool checking = false)
+    void ShowAgent(AgentView v, bool checking = false)
     {
         var off = v.Enabled.IsChecked != true;
         var (text, brush) = checking ? ("Đang kiểm tra…", "MutedBrush") : v.Exe == null ? ("Chưa có CLI", "DangerBrush")
-            : !v.LoggedIn ? ("Chưa đăng nhập", "WarningBrush") : off ? ("Đang tắt", "MutedBrush") : ("Sẵn sàng", "ReadyBrush");
+            : !v.LoggedIn ? ("Chưa đăng nhập", "WarningBrush") : off ? ("Đang tắt", "MutedBrush")
+            : _leaves.Of(v.Kind, null) is { } leave ? ($"{LeaveBook.Why(leave.Reason).Split(',')[0]}, {_leaves.When(leave)}", "WarningBrush") : ("Sẵn sàng", "ReadyBrush");
         v.Status.Text = text;
         v.Status.SetResourceReference(TextBlock.ForegroundProperty, brush);
         v.Status.ToolTip = v.Exe;
@@ -231,7 +240,7 @@ public partial class MainWindow : Window
         var mode = (TeamMode)ModeBox.SelectedIndex;
         ModeHint.Text = mode switch
         {
-            TeamMode.Company => "Claude Opus chia việc cho model hợp nhất, AI khác hãng review, giám đốc nghiệm thu.",
+            TeamMode.Company => "",
             TeamMode.AskAll => "Mỗi AI đọc project và trả lời riêng để bạn so sánh.",
             _ => "Một AI tự làm, không có review. Rẻ nhất cho việc nhỏ."
         };
@@ -254,6 +263,8 @@ public partial class MainWindow : Window
         _s.Mode = ModeBox.SelectedIndex;
         _s.Worker = Worker;
         _s.Rounds = RoundsBox.SelectedIndex;
+        _s.Parallel = ParallelBox.SelectedIndex + 1;
+        _s.ApprovePlan = ApproveBox.IsChecked == true;
         _s.Save();
     }
 }

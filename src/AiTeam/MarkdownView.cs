@@ -16,6 +16,11 @@ public partial class MainWindow
         {
             if (raw.StartsWith("```")) { code = !code; continue; }
             var line = raw;
+            if (!code && line.StartsWith('|'))
+            {
+                if (line.All(c => c is '|' or '-' or ':' or ' ')) continue;
+                line = "- " + string.Join(" · ", line.Trim(' ', '|').Split('|', StringSplitOptions.TrimEntries));
+            }
             var p = new Paragraph { Margin = new(0, 0, 0, 3) };
             if (code) { p.FontFamily = new FontFamily("Consolas"); p.Inlines.Add(new Run(line)); }
             else

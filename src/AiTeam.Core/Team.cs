@@ -6,7 +6,8 @@ namespace AiTeam.Core;
 
 public enum TeamMode { Company, AskAll, Single }
 
-/// <summary>Builder, Level null nghĩa là để app tự chọn (chỉ dùng ngoài chế độ công ty). Models là model người dùng ép dùng cho từng AI.</summary>
+/// <summary>Builder, Level null nghĩa là để app tự chọn (chỉ dùng ngoài chế độ công ty). Models là model người dùng ép dùng cho từng AI.
+/// MaxParallel: số nhân viên làm cùng lúc. Leaves: sổ nghỉ dùng chung giữa các lượt. Dossier: mô tả dự án từ lần trước, nếu có.</summary>
 public record TeamOptions(
     TeamMode Mode,
     AgentKind? Builder,
@@ -14,7 +15,10 @@ public record TeamOptions(
     int MaxFixRounds,
     IReadOnlyDictionary<AgentKind, string> Models,
     Level? Level = null,
-    ModelCatalog? Catalog = null);
+    ModelCatalog? Catalog = null,
+    int MaxParallel = 4,
+    string? Dossier = null,
+    LeaveBook? Leaves = null);
 
 /// <summary>Approved: mọi reviewer trả lời được đều đạt. NotApproved: hết vòng sửa mà còn góp ý. NotReviewed: không có ai review.</summary>
 public enum Outcome { Answered, Approved, NotApproved, NotReviewed, Failed }
@@ -26,7 +30,8 @@ public enum StepState { Running, Completed, Failed, Canceled }
 public record StepProgress(int Id, string Step, AgentKind Agent, string Model, StepState State, TimeSpan Duration, double? Usd);
 
 public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEvent> onAgent, Action<string, string> onStage,
-    Action<StepProgress>? onProgress = null)
+    Action<StepProgress>? onProgress = null, Action<CompanyBoard>? onBoard = null, Action<string, AgentEvent>? onWork = null,
+    Func<CompanyBoard, CancellationToken, Task<string?>>? onApproval = null)
 {
     public const string Pass = "KET_LUAN: DAT";
     public const string Fix = "KET_LUAN: CAN_SUA";
@@ -65,7 +70,9 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
     {
         lock (_bills) _bills.Clear();
         if (o.Available.Count == 0) return new(Outcome.Failed, "Chưa có AI nào sẵn sàng.");
-        o = o with { Catalog = o.Catalog ?? ModelCatalog.Default() };
+        o = o with { Catalog = o.Catalog ?? ModelCatalog.Default(), Leaves = o.Leaves ?? new() };
+        // App chỉ đưa vào Available những AI đã đăng nhập, nên ai nghỉ vì mất đăng nhập thì cho thử lại.
+        foreach (var a in o.Available) o.Leaves.Recall(a, LeaveReason.SignedOut);
         try
         {
             TeamResult r;
@@ -111,7 +118,7 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
         System.Text.RegularExpressions.Regex.Replace(text, @"\[([^\]]+)\]\((?:file:///|/?[A-Za-z]:[\\/])[^)#]*(?:#L(\d+)[^)]*)?\)", m => m.Groups[1].Value + (m.Groups[2].Success ? ":" + m.Groups[2].Value : ""));
 
     async Task<Answer> Call(string step, AgentKind k, Pick pick, string prompt, Workspace ws, Access access, TeamOptions o,
-        CancellationToken ct, string? session = null)
+        CancellationToken ct, string? session = null, Action<AgentEvent>? onEvent = null)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var start = new StepProgress(Interlocked.Increment(ref _nextId), step, k, pick.ToString(), StepState.Running, TimeSpan.Zero, null);
@@ -120,13 +127,20 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
         onProgress?.Invoke(start);
         try
         {
-            var r = await runner.RunAsync(k, new(prompt, ws.WorkDir, access, pick.Model, session, pick.Effort), e => onAgent(k, e), ct);
+            var r = await runner.RunAsync(k, new(prompt, ws.WorkDir, access, pick.Model, session, pick.Effort), e => { onAgent(k, e); onEvent?.Invoke(e); }, ct);
             if (r.Usage != Usage.Zero)
             {
                 cost = o.Catalog!.Cost(k, pick, r.Usage);
                 lock (_bills) _bills.Add(new(step, k, pick, r.Usage, cost));
             }
             if (r.Ok) state = StepState.Completed;
+            if (o.Leaves!.Note(k, pick.Model, r) is { } leave)
+            {
+                var who = o.Mode == TeamMode.Company ? o.Catalog!.Staff.Where(s => s.Agent == k && o.Leaves.Of(k, PickFor(s, o).Model) != null).Select(s => s.Title).ToList() : [];
+                onStage($"Thông báo nghỉ: {CliLocator.Name(k)}{(leave.Model == null ? "" : $" ({leave.Model})")}",
+                    $"Lý do: {LeaveBook.Why(leave.Reason)}. Dự kiến: {o.Leaves.When(leave)}." +
+                    (who.Count == 0 ? "" : $"\nNhân viên nghỉ theo: {string.Join(", ", who)}.") + (leave.Detail == "" ? "" : "\n" + leave.Detail));
+            }
             return new(k, pick, r with { Text = ShortLinks(r.Text) });
         }
         catch (OperationCanceledException) { state = StepState.Canceled; throw; }
@@ -136,13 +150,21 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
     async Task<List<Answer>> ParallelAsync(string step, IEnumerable<AgentKind> agents, Role role, Level level, string prompt,
         Workspace ws, TeamOptions o, CancellationToken ct)
     {
-        var jobs = agents.Select(a => (Agent: a, Pick: PickFor(a, role, level, o))).ToList();
+        var jobs = agents.Select(a => (Agent: a, Pick: PickFor(a, role, level, o))).Where(j => AtWork(j.Agent, j.Pick, o)).ToList();
+        if (jobs.Count == 0) return [];
         onStage(step, string.Join("\n", jobs.Select(j => Who(j.Agent, j.Pick))));
         var before = await ws.DiffAsync();
         var done = await Task.WhenAll(jobs.Select(j => Call(step, j.Agent, j.Pick, prompt, ws, Access.ReadOnly, o, ct)));
         foreach (var x in done.Where(x => !x.Result.Ok)) onStage($"{CliLocator.Name(x.Agent)} gặp lỗi", x.Result.Error ?? "");
         await WarnIfChanged(ws, before);
         return done.Where(x => x.Result.Ok).ToList();
+    }
+
+    bool AtWork(AgentKind a, Pick pick, TeamOptions o)
+    {
+        if (o.Leaves!.Of(a, pick.Model) is not { } leave) return true;
+        onStage($"{CliLocator.Name(a)} đang nghỉ", $"{LeaveBook.Why(leave.Reason)}, {o.Leaves.When(leave)}. Đã đăng nhập lại hoặc có thêm hạn mức thì bấm \"Gọi đi làm lại\" ở trang Nhân sự.");
+        return false;
     }
 
     async Task WarnIfChanged(Workspace ws, string before)
@@ -159,6 +181,7 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
         foreach (var a in agents)
         {
             var pick = PickFor(a, role, level, o);
+            if (!AtWork(a, pick, o)) continue;
             onStage(step, "Giao cho " + Who(a, pick));
             var r = await Call(step, a, pick, prompt, ws, access, o, ct);
             if (access == Access.ReadOnly) await WarnIfChanged(ws, before);

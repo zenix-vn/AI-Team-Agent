@@ -1,0 +1,132 @@
+<UserControl x:Class="AiTeam.Views.CompanyView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <Style x:Key="Chip" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="8,2,12,2"/>
+      <Setter Property="Margin" Value="8,0,0,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="ChipIcon" TargetType="Image">
+      <Setter Property="Width" Value="22"/>
+      <Setter Property="Height" Value="22"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
+    </Style>
+    <Style x:Key="ChipText" TargetType="TextBlock">
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+  </UserControl.Resources>
+  <DockPanel Margin="0,8,0,0">
+    <!-- Bảng nhiệm vụ -->
+    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,7" Margin="0,0,0,8">
+      <StackPanel>
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Border Style="{StaticResource Chip}" ToolTip="Tiến độ dự án" Padding="8,2">
+              <StackPanel Orientation="Horizontal">
+                <Image Style="{StaticResource ChipIcon}" Source="/Assets/office/icon_rocket.png"/>
+                <Border x:Name="Road" Width="150" Height="14" CornerRadius="7" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource InkBrush}" BorderThickness="2">
+                  <Grid x:Name="Track">
+                    <Border x:Name="Bar" HorizontalAlignment="Left" Width="0" CornerRadius="5">
+                      <Border.Background>
+                        <LinearGradientBrush EndPoint="0,1"><GradientStop Color="#A6E86B" Offset="0"/><GradientStop Color="#4DB356" Offset="1"/></LinearGradientBrush>
+                      </Border.Background>
+                    </Border>
+                  </Grid>
+                </Border>
+                <TextBlock x:Name="PercentText" Style="{StaticResource ChipText}" Margin="8,0,2,0" MinWidth="34" TextAlignment="Right"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="PeopleChip" Style="{StaticResource Chip}" ToolTip="Số người đang làm cùng lúc">
+              <StackPanel Orientation="Horizontal"><Image Style="{StaticResource ChipIcon}" Source="/Assets/office/icon_people.png"/><TextBlock x:Name="People" Style="{StaticResource ChipText}"/></StackPanel>
+            </Border>
+            <Border x:Name="TimeChip" Style="{StaticResource Chip}" ToolTip="Thời gian đã làm">
+              <StackPanel Orientation="Horizontal"><Image Style="{StaticResource ChipIcon}" Source="/Assets/office/icon_hourglass.png"/><TextBlock x:Name="Time" Style="{StaticResource ChipText}"/></StackPanel>
+            </Border>
+            <Border x:Name="CostChip" Style="{StaticResource Chip}" ToolTip="Ước tính theo giá API để so sánh. Bạn dùng gói thuê bao nên phần này trừ vào hạn mức.">
+              <StackPanel Orientation="Horizontal"><Image Style="{StaticResource ChipIcon}" Source="/Assets/office/icon_coin.png"/><TextBlock x:Name="Cost" Style="{StaticResource ChipText}"/></StackPanel>
+            </Border>
+            <Button x:Name="LeaveChip" Margin="8,0,0,0" Padding="8,3" Visibility="Collapsed" ToolTip="Xem lịch nghỉ và ai làm thay">
+              <StackPanel Orientation="Horizontal"><Image Style="{StaticResource ChipIcon}" Source="/Assets/office/icon_sick.png"/><TextBlock x:Name="LeaveText" VerticalAlignment="Center"/></StackPanel>
+            </Button>
+            <Button x:Name="FileButton" Margin="12,0,0,0" Padding="10,3">
+              <StackPanel Orientation="Horizontal"><Image Style="{StaticResource ChipIcon}" Source="/Assets/office/icon_clipboard.png"/><TextBlock x:Name="FileLabel" Text="Hồ sơ dự án" VerticalAlignment="Center"/></StackPanel>
+            </Button>
+          </StackPanel>
+          <TextBlock x:Name="ProjectName" FontFamily="{StaticResource HeadingFont}" FontSize="20" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Grid Margin="0,6,0,0">
+          <ItemsControl x:Name="Stages" AutomationProperties.Name="Các bước của dự án" Focusable="False">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </Grid>
+        <ProgressBar x:Name="Progress" Maximum="100" Height="0" Opacity="0" AutomationProperties.Name="Tiến độ dự án"/>
+      </StackPanel>
+    </Border>
+
+    <!-- Giám đốc nói chuyện với khách -->
+    <Grid x:Name="Dialog" DockPanel.Dock="Top" Margin="0,0,0,8">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Width="74" Height="74" CornerRadius="17" BorderBrush="{DynamicResource InkBrush}" BorderThickness="3" Background="#F5C26B" VerticalAlignment="Top" >
+        <Border x:Name="Face" CornerRadius="14" RenderOptions.BitmapScalingMode="HighQuality"/>
+      </Border>
+      <Border x:Name="ApprovalBar" Grid.Column="1" Style="{StaticResource Card}" Margin="10,0,0,0" Padding="16,5,16,8">
+        <StackPanel>
+          <TextBlock x:Name="ApprovalTitle" FontFamily="{StaticResource HeadingFont}" FontSize="17" FontWeight="Bold"/>
+          <TextBlock x:Name="ApprovalHint" Style="{StaticResource Muted}" Margin="0,0,0,2"/>
+          <DockPanel x:Name="Answer" Margin="0,6,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+              <Button x:Name="OpenProductButton" Content="Mở sản phẩm" Margin="0,0,8,0"/>
+              <Button x:Name="ReviseButton" Content="Gửi góp ý" Margin="0,0,8,0"/>
+              <Button x:Name="ApproveButton" Style="{StaticResource PrimaryButton}" Content="Duyệt, bắt đầu làm"/>
+            </StackPanel>
+            <TextBox x:Name="Feedback" TextAlignment="Left" TextWrapping="Wrap" MaxHeight="90" AutomationProperties.Name="Góp ý cho công ty"/>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="160"/><ColumnDefinition x:Name="SplitColumn" Width="0"/><ColumnDefinition x:Name="DrawerColumn" Width="0"/>
+      </Grid.ColumnDefinitions>
+      <Border x:Name="Floor" AutomationProperties.Name="Văn phòng công ty"/>
+      <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+      <!-- Ngăn hồ sơ -->
+      <Border x:Name="Drawer" Grid.Column="2" Style="{StaticResource Card}" Padding="10,6,10,8" Visibility="Collapsed">
+        <TabControl x:Name="Side">
+          <TabItem Header="Dự án">
+            <RichTextBox x:Name="BriefBox" IsReadOnly="True" VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent"
+                         Foreground="{DynamicResource TextBrush}" FontSize="14" AutomationProperties.Name="Mô tả dự án"/>
+          </TabItem>
+          <TabItem x:Name="PersonTab" Header="Nhân viên">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="3*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="LogRow" Height="2*"/></Grid.RowDefinitions>
+              <DockPanel x:Name="PersonCard" Margin="0,8,0,4">
+                <Border Width="76" Height="76" CornerRadius="16" BorderBrush="{DynamicResource InkBrush}" BorderThickness="3" Background="#8FD3C7" >
+                  <Border x:Name="PersonFace" CornerRadius="13" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                  <TextBlock x:Name="PersonName" FontFamily="{StaticResource HeadingFont}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="PersonModel" Style="{StaticResource Muted}" FontSize="12.5"/>
+                  <ComboBox x:Name="PersonJobs" Margin="0,4,0,0" AutomationProperties.Name="Các việc của nhân viên này" DisplayMemberPath="Label"/>
+                </StackPanel>
+              </DockPanel>
+              <RichTextBox x:Name="JobBox" Grid.Row="1" IsReadOnly="True" VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent"
+                           Foreground="{DynamicResource TextBrush}" FontSize="14" AutomationProperties.Name="Chi tiết công việc"/>
+              <TextBlock x:Name="LogTitle" Grid.Row="2" Text="Từng bước đã làm" FontWeight="Bold" Margin="6,8,0,4"/>
+              <TextBox x:Name="LogBox" Grid.Row="3" IsReadOnly="True" TextAlignment="Left" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                       Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource TextBrush}" FontSize="12.5" AutomationProperties.Name="Từng bước đã làm"/>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Lịch nghỉ">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><ContentControl x:Name="LeaveHost" Focusable="False" Margin="2,4,6,4"/></ScrollViewer>
+          </TabItem>
+        </TabControl>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

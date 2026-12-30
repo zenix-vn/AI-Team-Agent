@@ -26,6 +26,12 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 - [x] Bản sao làm việc bắt đầu từ trạng thái hiện tại của dự án, gồm cả phần chưa commit; gộp ba chiều và nhờ nhóm hợp nhất khi xung đột.
 - [x] Gộp chọn lọc từng file, tiến độ và chi phí từng bước, hệ màu và style dùng chung.
 - [x] Tạo ảnh thật bằng Codex và xem trước ảnh trong tab Thay đổi.
+- [x] Quy trình công ty đầy đủ: phân tích yêu cầu, thiết kế dự án, khách duyệt (góp ý thì phân tích lại), thiết kế giao diện, giám đốc duyệt thiết kế, lập trình, kiểm thử và review code, giám đốc nghiệm thu, khách nghiệm thu, bàn giao. Việc nhỏ đi đường ngắn.
+- [x] Nhiều nhân viên làm song song (1–8), mỗi người một bàn (git worktree) rồi ghép ba chiều; dự án không có Git thì làm lần lượt.
+- [x] Chức vụ mới (phân tích, họa sĩ, kiểm thử viên), phòng ban, tuỳ chọn **Trình tôi duyệt**, lưu hồ sơ công ty theo dự án.
+- [x] Trang công ty dạng văn phòng hoạt hình giả lập: sáu phòng, nhân vật tại bàn kèm bong bóng thoại, giấy tờ chuyển giữa các phòng, ngăn hồ sơ dự án, nhân viên và lịch nghỉ.
+- [x] Bước cắt giao diện: designer bàn giao ảnh thiết kế, nhân viên cắt giao diện tách asset và dựng mockup tĩnh, kỹ sư dùng lại mockup đó.
+- [x] Nghỉ ốm khi AI hết hạn mức: thông báo và lịch nghỉ, người khác nhận bàn giao tại cùng bàn, quyền giám đốc, công ty tạm đóng cửa rồi tự làm tiếp.
 - [ ] Kiểm tra tương phản, DPI, bàn phím.
 - [ ] Xác minh GitHub trực tuyến.
 
@@ -37,7 +43,7 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 
 **Mục tiêu:** giúp người dùng điều hành nhiều đầu việc mà vẫn kiểm soát được tài nguyên và thay đổi.
 
-**Tính năng dự kiến:** chạy nhiều dự án song song có giới hạn cấu hình; hàng đợi việc; bảng công việc; terminal theo dự án; nút build/test riêng cho từng dự án; thư viện mẫu yêu cầu.
+**Tính năng dự kiến:** chạy nhiều dự án song song có giới hạn cấu hình (hiện mới song song trong một lượt chạy); hàng đợi việc; bảng công việc nhiều dự án; terminal theo dự án; nút build/test riêng cho từng dự án; thư viện mẫu yêu cầu.
 
 **Tiêu chí hoàn thành:** giới hạn song song được thực thi và hiển thị; việc trong hàng đợi có trạng thái rõ ràng; lệnh terminal/build/test chạy đúng thư mục dự án và hiển thị kết quả; mẫu yêu cầu có thể tái sử dụng.
 
@@ -57,9 +63,9 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 
 **Mục tiêu:** đóng gói AI-Team thành sản phẩm desktop có thể cài đặt và cập nhật đáng tin cậy.
 
-**Tính năng dự kiến:** bộ cài; ký số; tự cập nhật; giao diện tiếng Anh; chọn giấy phép; kiểm thử giao diện tự động; chuyển sang phiên bản .NET LTS còn được hỗ trợ tại thời điểm phát hành.
+**Tính năng dự kiến:** bộ cài; ký số; tự cập nhật; giao diện tiếng Anh; kiểm thử giao diện tự động; chuyển sang phiên bản .NET LTS còn được hỗ trợ tại thời điểm phát hành.
 
-**Tiêu chí hoàn thành:** cài, nâng cấp và gỡ cài đặt được kiểm chứng; bản phát hành được ký; cập nhật có kiểm tra tính toàn vẹn và có thể khôi phục khi lỗi; luồng chính được kiểm thử giao diện; cả tiếng Việt và tiếng Anh được rà soát; lựa chọn giấy phép được công bố.
+**Tiêu chí hoàn thành:** cài, nâng cấp và gỡ cài đặt được kiểm chứng; bản phát hành được ký; cập nhật có kiểm tra tính toàn vẹn và có thể khôi phục khi lỗi; luồng chính được kiểm thử giao diện; cả tiếng Việt và tiếng Anh được rà soát.
 
 **Rủi ro:** chứng thư ký số và hạ tầng cập nhật cần vận hành liên tục; thay đổi .NET có thể ảnh hưởng thư viện/UI; bản địa hóa và kiểm thử giao diện cần bao phủ nhiều cấu hình Windows.
 

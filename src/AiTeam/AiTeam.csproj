@@ -10,11 +10,13 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>AI Team</Product>
+    <Description>A software company simulator staffed by Claude, ChatGPT and Gemini through their official CLIs</Description>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
+    <Resource Include="Assets\office\*.png;Assets\office\*.jpg;Assets\fonts\*.ttf" />
     <ProjectReference Include="..\AiTeam.Core\AiTeam.Core.csproj" />
   </ItemGroup>
 </Project>
