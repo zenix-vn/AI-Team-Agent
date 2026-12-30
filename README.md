@@ -246,6 +246,6 @@ This is an independent project, not affiliated with Anthropic, OpenAI or Google.
 
 ## License
 
-No license has been chosen yet, so default copyright applies.
+Released under the [MIT License](LICENSE).
 
 See the [product roadmap](docs/ROADMAP.md) for planned stages and current 0.2 status.
