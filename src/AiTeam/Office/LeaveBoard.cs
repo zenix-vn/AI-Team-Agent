@@ -13,7 +13,7 @@ sealed class LeaveBoard : StackPanel
 
     public void Show(LeaveBook book, ModelCatalog catalog, IReadOnlyDictionary<AgentKind, string> forced, bool wide)
     {
-        var past = book.Past.Take(wide ? 4 : 8).Select(l => $"{CliLocator.Name(l.Agent)}: {LeaveBook.Why(l.Reason)}, từ {book.Clock(l.Since)}" + (l.Until is { } u ? $" tới {book.Clock(u)}" : "")).ToList();
+        var past = book.Past.Take(wide ? 4 : 8).Select(l => $"{LeaveBook.Who(l)}: {LeaveBook.Why(l.Reason)}, từ {book.Clock(l.Since)}" + (l.Until is { } u ? $" tới {book.Clock(u)}" : "")).ToList();
         var agents = Enum.GetValues<AgentKind>().Select(a => (Agent: a, Off: book.Current.Where(l => l.Agent == a).ToList(), Health: book.Health(a))).ToList();
         // Chỉ dựng lại khi có gì đổi, để không mất tiêu điểm bàn phím.
         var key = string.Join("|", past) + string.Join("|", agents.Select(x => x.Agent + string.Join(",", x.Off) + string.Join(",", x.Health))) + catalog.GetHashCode() + string.Join("|", forced) + wide;
@@ -52,7 +52,7 @@ sealed class LeaveBoard : StackPanel
             var tone = off.Count > 0 ? "DangerBrush" : health.Any(h => h.Used >= LeaveBook.Tired) ? "WarningBrush" : "ReadyBrush";
             var picture = off.Count > 0 ? "icon_sick.png" : tone == "WarningBrush" ? "icon_battery_low.png" : "icon_battery_full.png";
             var stateText = off.Count == 0 ? tone == "WarningBrush" ? "Sắp hết hạn mức" : "Đi làm"
-                : string.Join(", ", off.Select(l => (l.Model == null ? "Nghỉ · " : l.Model + " · ") + book.When(l)));
+                : string.Join("\n", off.Select(l => (l.Model == null ? "Nghỉ · " : l.Model + " nghỉ · ") + book.When(l)));
             var panel = Ui.Stack(8, Ui.Columns(8, (new(36), Ui.Picture(picture, 36)),
                 (new(1, GridUnitType.Star), Ui.Stack(0, Ui.Text(CliLocator.Name(a), 16, true, "Agent" + a), Ui.Text(stateText, 13, true, tone)))));
             foreach (var h in health)

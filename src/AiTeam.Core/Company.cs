@@ -152,7 +152,9 @@ public partial class TeamRunner
                 $". {s.Duties}." + (s.CanWrite ? "" : " [chỉ đọc]") + (s.CanReview ? " [review được]" : ""));
         }
         foreach (var a in o.Available)
-            if (o.Leaves!.Health(a).Where(w => w.Used >= LeaveBook.Tired).OrderByDescending(w => w.Used).FirstOrDefault() is { } low && o.Leaves.Of(a, null) == null)
+            if (o.Leaves!.Out(a) is { Model: not null } spent)
+                sb.AppendLine($"Lưu ý: hãng {a} vừa báo hết hạn mức chung của tài khoản ({o.Leaves.When(spent)}), nên ưu tiên giao cho người của hãng khác.");
+            else if (o.Leaves.Health(a).Where(w => w.Used >= LeaveBook.Tired).OrderByDescending(w => w.Used).FirstOrDefault() is { } low && o.Leaves.Of(a, null) == null)
                 sb.AppendLine($"Lưu ý: hãng {a} sắp hết hạn mức {low.Name} (đã dùng {low.Used:P0}), nên giao ít việc.");
         if (away.Count > 0) sb.AppendLine("ĐANG NGHỈ, đừng giao việc (trừ khi không ai khác làm được): " + string.Join(", ", away));
         return sb.ToString();

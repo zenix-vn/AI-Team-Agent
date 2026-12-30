@@ -33,13 +33,6 @@ static class Art
         catch (System.IO.IOException) { return Cache[file] = null; }
     }
 
-    /// <summary>Người thứ hai cùng chức vụ dùng nhân vật khác, nếu có. Chức vụ tự thêm thì dùng nhân vật kỹ sư.</summary>
-    public static string Person(string staff, int nth)
-    {
-        if (nth % 2 == 1 && Get($"{staff}_b_1.png") != null) return staff + "_b";
-        return Get($"{staff}_1.png") != null ? staff : nth % 2 == 1 ? "dev_b" : "dev";
-    }
-
     /// <summary>Chân dung cắt từ ảnh nhân vật.</summary>
     public static Brush? Face(string file) => Get(file) is { } img ? new ImageBrush(img) { Viewbox = new(0.13, 0.02, 0.7, 0.7) } : null;
 
@@ -156,20 +149,19 @@ sealed class OfficeScene : Viewbox
     static List<(int Room, Cast Who)> Casts(CompanyBoard? board, IReadOnlyList<Staff> staff, IReadOnlyDictionary<string, string> away)
     {
         var list = new List<(int, Cast)>();
-        var seen = new Dictionary<string, List<string>>(); // chức vụ -> những người đã gặp
+        var seen = new HashSet<string>(); // chức vụ đã có người
         foreach (var group in (board?.Jobs ?? []).GroupBy(j => j.Person != "" ? j.Person : "job:" + j.Id))
         {
             var job = group.LastOrDefault(j => j.Active) ?? group.Last();
             var id = job.Staff;
-            if (!seen.TryGetValue(id, out var people)) seen[id] = people = [];
-            people.Add(group.Key);
-            list.Add((RoomOf(job.Dept), new(group.Key, id, Art.Person(id, people.Count - 1), job.Person, job, job.Active || job.Person == "" ? null : away.GetValueOrDefault(id))));
+            seen.Add(id);
+            list.Add((RoomOf(job.Dept), new(group.Key, id, Casting.Look(id, job.Person), job.Person, job, job.Active || job.Person == "" ? null : away.GetValueOrDefault(id))));
         }
         // Người đang rảnh vẫn có mặt để văn phòng không trống.
-        foreach (var s in staff.Where(s => !seen.ContainsKey(s.Id)).OrderBy(s => away.ContainsKey(s.Id) ? 0 : 1))
+        foreach (var s in staff.Where(s => !seen.Contains(s.Id)).OrderBy(s => away.ContainsKey(s.Id) ? 0 : 1))
         {
             var room = RoomOf(s.Dept);
-            if (list.Count(x => x.Item1 == room) < (board == null ? MaxPeople : 3)) list.Add((room, new("idle:" + s.Id, s.Id, Art.Person(s.Id, 0), s.Title, null, away.GetValueOrDefault(s.Id))));
+            if (list.Count(x => x.Item1 == room) < (board == null ? MaxPeople : 3)) list.Add((room, new("idle:" + s.Id, s.Id, Casting.Look(s.Id), s.Title, null, away.GetValueOrDefault(s.Id))));
         }
         return list;
     }

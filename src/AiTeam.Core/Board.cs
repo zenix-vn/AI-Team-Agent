@@ -66,7 +66,7 @@ public class BoardStore(string directory)
         {
             var b = JsonSerializer.Deserialize<CompanyBoard>(File.ReadAllText(FileOf(project)));
             return b is { Request: not null, Jobs: not null, Plan: not null, Result: not null, Tests: not null, Skipped: not null } && b.Jobs.All(j => j is { Id: not null, After: not null, Covers: not null, Staff: not null })
-                && b.Brief is null or { Goals: not null, Requirements: not null, Assumptions: not null } ? b : null;
+                && b.Brief is null or { Goals: not null, Requirements: not null, Assumptions: not null } ? Casting.Fix(b) : null;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
@@ -75,15 +75,6 @@ public class BoardStore(string directory)
 /// <summary>Bảng theo dõi trong lúc công ty làm việc. An toàn khi nhiều nhân viên cập nhật cùng lúc.</summary>
 sealed class BoardKeeper(string request, Action<CompanyBoard>? publish)
 {
-    // Tên để phân biệt những người cùng chức vụ đang làm song song. Mọi nhân viên đều là model AI.
-    static readonly string[] Names =
-    [
-        "An", "Bình", "Chi", "Dũng", "Giang", "Hà", "Hải", "Hạnh", "Hiếu", "Hoa", "Hùng", "Hương", "Khánh", "Khoa",
-        "Lan", "Linh", "Long", "Mai", "Minh", "My", "Nam", "Nga", "Ngân", "Nghĩa", "Ngọc", "Nhi", "Phong", "Phúc",
-        "Phương", "Quân", "Quang", "Quỳnh", "Sơn", "Tâm", "Thảo", "Thắng", "Thành", "Thu", "Thủy", "Tiến", "Toàn", "Trang",
-        "Trí", "Trung", "Tú", "Tuấn", "Tùng", "Uyên", "Vân", "Việt", "Vinh", "Vy", "Xuân", "Yến", "Đạt", "Đức"
-    ];
-
     readonly object _lock = new();
     readonly List<Job> _jobs = [];
     readonly List<ProjectDoc> _docs = [];
@@ -153,16 +144,15 @@ sealed class BoardKeeper(string request, Action<CompanyBoard>? publish)
         if (i >= 0) _jobs[i] = change(_jobs[i]);
     });
 
-    /// <summary>Người đang rảnh của chức vụ này. Cùng chức vụ nhiều người thì mỗi người một tên.</summary>
-    public string Hire(int staffIndex, int roles, string? prefer = null)
+    /// <summary>Người đang rảnh của chức vụ này. Cùng chức vụ nhiều người thì mỗi người một tên, hợp với hình nhân vật.</summary>
+    public string Hire(string staff, int staffIndex, int roles, string? prefer = null)
     {
         lock (_lock)
         {
             if (!string.IsNullOrEmpty(prefer) && _busy.Add(prefer)) return prefer;
             for (var n = 0; ; n++)
             {
-                var i = staffIndex + n * roles;
-                var name = Names[i % Names.Length] + (i < Names.Length ? "" : " " + (i / Names.Length + 1));
+                var name = Casting.Name(staff, staffIndex, roles, n);
                 if (_busy.Add(name)) return name;
             }
         }

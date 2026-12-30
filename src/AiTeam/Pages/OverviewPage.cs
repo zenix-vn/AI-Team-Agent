@@ -236,7 +236,7 @@ public partial class MainWindow
                 if (a.Exe == null) items.Add(("icon_gear.png", name + " chưa được cài", "Cài công cụ dòng lệnh để AI này tham gia làm việc.", "Cài đặt", Settings));
                 else if (!a.LoggedIn) items.Add(("icon_gear.png", name + " chưa đăng nhập", "Đăng nhập xong, AI này mới nhận được việc.", "Cài đặt", Settings));
                 else foreach (var l in leaves.Where(l => l.Agent == a.Kind))
-                    items.Add(("icon_sick.png", name + " đang nghỉ" + (l.Model == null ? "" : $" ({l.Model})"),
+                    items.Add(("icon_sick.png", LeaveBook.Who(l) + " đang nghỉ",
                         $"{Capital(LeaveBook.Why(l.Reason))}; {_leaves.When(l)}.", "Cài đặt", Settings));
             }
         }

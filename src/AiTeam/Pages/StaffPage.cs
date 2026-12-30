@@ -87,7 +87,7 @@ public partial class MainWindow
     Button StaffCard(Staff s, bool single)
     {
         var leave = OffOf(s);
-        var face = Ui.Portrait(Art.Person(s.Id, 0) + (leave == null ? "_1.png" : "_5.png"), 56);
+        var face = Ui.Portrait(Casting.Look(s.Id) + (leave == null ? "_1.png" : "_5.png"), 56);
         face.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
         var duties = Ui.Muted(s.Duties, 13.5);
         duties.LineHeight = 20;

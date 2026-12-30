@@ -396,14 +396,14 @@ public partial class TeamRunner
         /// <summary>Câu báo ai đang nghỉ, để khách hiểu vì sao việc không xong.</summary>
         string Away()
         {
-            var off = _leaves.Current.Where(l => o.Available.Contains(l.Agent)).Select(l => $"{CliLocator.Name(l.Agent)} ({LeaveBook.Why(l.Reason)}, {_leaves.When(l)})").ToList();
+            var off = _leaves.Current.Where(l => o.Available.Contains(l.Agent)).Select(l => $"{LeaveBook.Who(l)} ({LeaveBook.Why(l.Reason)}, {_leaves.When(l)})").ToList();
             return off.Count == 0 ? "" : " Đang nghỉ: " + string.Join("; ", off) + ".";
         }
 
         /// <summary>Mọi người làm được việc này đều nghỉ: chờ người về sớm nhất nếu đáng chờ. Trả về false nếu không chờ.</summary>
         async Task<bool> WaitAsync(string job, List<Staff> people, bool patient, DateTimeOffset since)
         {
-            bool Closed() => o.Available.All(a => _leaves.Of(a, null) != null);
+            bool Closed() => o.Available.All(a => _leaves.Out(a) != null);
             if (people.Count == 0) return false;
             // Vừa có người về thì khỏi chờ.
             if (people.Any(s => Off(s) == null)) return true;
@@ -437,7 +437,7 @@ public partial class TeamRunner
             var title = board.Current!.Jobs.First(j => j.Id == job).Title;
             async Task<(Staff, Answer, string)?> Try(Staff s, Pick pick, string text, string? session, string? prefer)
             {
-                var person = board.Hire(_catalog.Staff.IndexOf(s), _catalog.Staff.Count, prefer);
+                var person = board.Hire(s.Id, _catalog.Staff.IndexOf(s), _catalog.Staff.Count, prefer);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 board.Update(job, j => j with
                 {

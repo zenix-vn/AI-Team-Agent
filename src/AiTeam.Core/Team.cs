@@ -137,7 +137,7 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
             if (o.Leaves!.Note(k, pick.Model, r) is { } leave)
             {
                 var who = o.Mode == TeamMode.Company ? o.Catalog!.Staff.Where(s => s.Agent == k && o.Leaves.Of(k, PickFor(s, o).Model) != null).Select(s => s.Title).ToList() : [];
-                onStage($"Thông báo nghỉ: {CliLocator.Name(k)}{(leave.Model == null ? "" : $" ({leave.Model})")}",
+                onStage($"Thông báo nghỉ: {LeaveBook.Who(leave)}",
                     $"Lý do: {LeaveBook.Why(leave.Reason)}. Dự kiến: {o.Leaves.When(leave)}." +
                     (who.Count == 0 ? "" : $"\nNhân viên nghỉ theo: {string.Join(", ", who)}.") + (leave.Detail == "" ? "" : "\n" + leave.Detail));
             }

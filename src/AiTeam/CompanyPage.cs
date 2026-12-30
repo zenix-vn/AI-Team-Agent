@@ -116,7 +116,7 @@ public partial class MainWindow
         _away = away;
         var off = _leaves.Current;
         Office.LeaveChip.Visibility = off.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Office.LeaveText.Text = off.Count == 1 ? $"{CliLocator.Name(off[0].Agent).Split(' ')[0]} {_leaves.When(off[0])}" : $"{off.Select(l => l.Agent).Distinct().Count()} AI đang nghỉ";
+        Office.LeaveText.Text = off.Count == 1 ? $"{CliLocator.Name(off[0].Agent).Split(' ')[0]} {_leaves.When(off[0])}" : $"{away.Count} người đang nghỉ";
         Compact();
         _leaveDrawer.Show(_leaves, _catalog, _s.Models, false);
         _leavePage.Show(_leaves, _catalog, _s.Models, true);

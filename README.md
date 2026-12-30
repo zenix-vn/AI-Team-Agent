@@ -14,7 +14,7 @@ The app drives the official command-line tools of Claude Code, Codex and Antigra
 - **Fifteen positions in six departments.** Each position runs on the model that suits it, from Claude Opus as technical director down to very cheap models for small edits.
 - **Work in parallel.** Several designers, engineers and testers work at the same time, each on a separate copy, and the app joins the parts.
 - **Design first, then slicing.** Designers deliver finished screens as pictures. Slicers cut them into assets and a static mockup, and engineers build on that mockup.
-- **Sick leave.** When an AI runs out of its plan limit, its employees go on leave until the limit resets and colleagues on another AI take over the unfinished work.
+- **Sick leave.** When a model runs out of its plan limit, the employees who run on it go on leave until the limit resets and colleagues take over the unfinished work.
 - **An office you can watch.** Cartoon employees sit at their desks and show what each AI is really doing, with progress, project file, test results and cost.
 - **Telegram.** Connect your own bot to get updates, give jobs and approve each step from your phone.
 - **You keep control.** In a project with Git, the work stays in a separate copy until you read the diff and apply it.
@@ -134,14 +134,14 @@ Two models are left out of the default staff on purpose. Claude Fable needs extr
 
 ## Sick leave: what happens at a plan limit
 
-When a CLI reports that its plan limit is used up, every employee who runs on that AI goes on sick leave until the limit resets.
+Leave follows real calls. When the app calls a model and the CLI answers that its plan limit is used up, the employees who run on that model go on sick leave until the limit resets. Employees on other models of the same AI stay at work until their own model is called and refused, because some limits cover one model and others the whole account. When the whole account is out, the director is told to prefer another AI.
 
-- **Notice.** The run log says who is off, why and when they return. The return time comes from the CLI. If the CLI gives none, the app tries again after an hour.
-- **Handover.** A stand-in from another AI takes over at the same desk, with the unfinished files still there and a note to continue instead of starting again.
+- **Notice.** The run log says who is off, why and when they return. The return time comes from the CLI, and from then on the model is called again. If the CLI gives no time, the app tries again when a nearly used-up limit from its last report resets, or after an hour if it knows of none.
+- **Handover.** A stand-in takes over at the same desk, with the unfinished files still there and a note to continue instead of starting again.
 - **Acting director.** If the director is off, a senior employee acts as director and receives the approved design. The director takes over again after returning.
 - **No stand-in.** Only the graphic artist can be irreplaceable by default. The company waits up to 30 minutes for a missing person, otherwise it leaves room for the missing pictures and reports them as unfinished.
 - **Everyone is off.** The company closes and reopens by itself when the first AI returns, for a wait of up to six hours. Keep the app running. If the wait would be longer, the run ends and says when each AI is back.
-- **Other absences.** An expired sign-in lasts until you sign in again. Network failures and overloaded servers count as a three-minute break.
+- **Other absences.** An expired sign-in lasts until you sign in again. Network failures and overloaded servers count as a three-minute break. These apply to every employee on that AI.
 
 The **Lịch nghỉ** (leave schedule) tab and the **Nhân sự** page show who is off, who covers for whom and, for Claude and Codex, how much of each limit is left. `agy` does not report its remaining limit. Press **Gọi đi làm lại** (call back to work) if you know a limit has already reset. When an AI has used 90% of a limit, the director is told to give it less work.
 
@@ -316,6 +316,7 @@ C# and WPF on .NET 9, with no third-party runtime packages.
 |---|---|---|
 | Core orchestration | `src/AiTeam.Core/Agents.cs`, `Team.cs`, `Catalog.cs` | CLI discovery and execution, working modes, staff, and cost estimates |
 | Company process | `src/AiTeam.Core/CompanyRun.cs`, `Company.cs`, `Board.cs` | The stages and parallel scheduling, parsing of plans and verdicts, and the live company state and its storage |
+| Names and characters | `src/AiTeam.Core/Casting.cs` | Which picture each position uses, and men's and women's names to match |
 | Leave | `src/AiTeam.Core/Leaves.cs` | Reading limit errors and return times, and the leave book |
 | Desks | `src/AiTeam.Core/Desks.cs` | Per-employee worktrees and joining them into the shared copy |
 | Project workspaces | `src/AiTeam.Core/Workspace.cs`, `Recovery.cs`, `Projects.cs`, `History.cs` | Snapshots, worktrees, three-way merge, reopening pending work, project list, and run history |

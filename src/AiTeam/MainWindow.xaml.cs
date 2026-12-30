@@ -123,7 +123,7 @@ public partial class MainWindow : Window
         var off = v.Enabled.IsChecked != true;
         var (text, brush) = checking ? ("Đang kiểm tra…", "MutedBrush") : v.Exe == null ? ("Chưa cài CLI", "DangerBrush")
             : !v.LoggedIn ? ("Chưa đăng nhập", "WarningBrush") : off ? ("Đang tắt", "MutedBrush")
-            : _leaves.Of(v.Kind, null) is { } leave ? ($"{LeaveBook.Why(leave.Reason).Split(',')[0]}, {_leaves.When(leave)}", "WarningBrush") : ("Sẵn sàng", "ReadyBrush");
+            : _leaves.Out(v.Kind) is { } leave ? ($"{LeaveBook.Why(leave.Reason).Split(',')[0]}, {_leaves.When(leave)}", "WarningBrush") : ("Sẵn sàng", "ReadyBrush");
         v.Status.Text = text;
         v.Status.SetResourceReference(TextBlock.ForegroundProperty, brush);
         v.Status.ToolTip = v.Exe;

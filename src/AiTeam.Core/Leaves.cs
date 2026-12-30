@@ -10,15 +10,17 @@ public record LimitWindow(string Name, double Used, DateTimeOffset? ResetsAt, st
 public enum LeaveReason { Quota, SignedOut, Offline, Overloaded }
 
 /// <summary>
-/// Một AI đang nghỉ, kéo theo mọi nhân viên dùng AI đó. Model null là nghỉ cả AI. Until null là chưa biết ngày về (cần người dùng xử lý).
-/// Estimated: CLI không nói giờ hồi nên app tự hẹn giờ thử lại.
+/// Một model vừa được gọi mà không làm được, nên nhân viên dùng model đó nghỉ. Model null là nghỉ cả AI (mất đăng nhập, mất mạng...).
+/// Until null là chưa biết ngày về (cần người dùng xử lý). Estimated: CLI không nói giờ hồi nên app tự hẹn giờ gọi lại.
+/// Account: hạn mức vừa hết là của cả tài khoản. Model khác của AI đó vẫn chỉ nghỉ khi chính nó được gọi và báo hết.
 /// </summary>
-public record Leave(AgentKind Agent, string? Model, LeaveReason Reason, DateTimeOffset Since, DateTimeOffset? Until, bool Estimated, string Detail);
+public record Leave(AgentKind Agent, string? Model, LeaveReason Reason, DateTimeOffset Since, DateTimeOffset? Until, bool Estimated, string Detail, bool Account = false);
 
 public record LeaveState(List<Leave> Current, List<Leave> Past, Dictionary<AgentKind, List<LimitWindow>> Health);
 
 /// <summary>
-/// Sổ nghỉ của công ty: AI hết hạn mức, mất đăng nhập, mất mạng hay quá tải thì nghỉ tới một giờ dự kiến, hết giờ tự đi làm lại.
+/// Sổ nghỉ của công ty, chỉ ghi theo kết quả của lượt gọi thật: model hết hạn mức thì người dùng model đó nghỉ, tới giờ hồi thì được gọi lại.
+/// Mất đăng nhập, mất mạng hay quá tải thì cả AI nghỉ.
 /// Dùng chung cho mọi dự án và nhớ qua các lần mở app.
 /// </summary>
 public partial class LeaveBook(string? file = null)
@@ -71,10 +73,16 @@ public partial class LeaveBook(string? file = null)
     public IReadOnlyList<Leave> Current { get { lock (_lock) { Return(); return _state.Current.ToArray(); } } }
     public IReadOnlyList<Leave> Past { get { lock (_lock) { Return(); return _state.Past.ToArray(); } } }
 
-    static bool SameModel(string? limited, string? model) => limited == null || model != null && model.Contains(limited, StringComparison.OrdinalIgnoreCase);
+    static bool SameModel(string? limited, string? model) => limited == null || limited.Equals(model, StringComparison.OrdinalIgnoreCase);
 
     public Leave? Of(AgentKind agent, string? model) =>
         Current.Where(l => l.Agent == agent && SameModel(l.Model, model)).OrderByDescending(l => l.Until ?? DateTimeOffset.MaxValue).FirstOrDefault();
+
+    /// <summary>Đơn nghỉ cho thấy cả AI không dùng được lúc này: mất đăng nhập, mất mạng, hoặc hết hạn mức chung của tài khoản.</summary>
+    public Leave? Out(AgentKind agent) =>
+        Current.Where(l => l.Agent == agent && (l.Model == null || l.Account)).OrderByDescending(l => l.Until ?? DateTimeOffset.MaxValue).FirstOrDefault();
+
+    public static string Who(Leave l) => CliLocator.Name(l.Agent) + (l.Model == null ? "" : " " + l.Model);
 
     /// <summary>Các khung hạn mức còn hiệu lực. Khung đã qua giờ hồi thì coi như đầy lại.</summary>
     public IReadOnlyList<LimitWindow> Health(AgentKind agent)
@@ -107,12 +115,12 @@ public partial class LeaveBook(string? file = null)
                 _state.Health[agent] = [.. limits];
                 Save();
             }
-            if (!result.Ok && Diagnose(agent, model, result, Now()) is { } leave)
+            if (!result.Ok && Diagnose(agent, model, result, Now(), Health(agent)) is { } leave)
             {
                 Return();
-                var same = _state.Current.FirstOrDefault(l => l.Agent == agent && l.Model == leave.Model);
+                var same = _state.Current.FirstOrDefault(l => l.Agent == agent && string.Equals(l.Model, leave.Model, StringComparison.OrdinalIgnoreCase));
                 if (same == null) added = leave;
-                // Người cùng AI báo sau, chỉ sửa đơn nếu biết giờ về chính xác hơn.
+                // Người cùng model báo sau, chỉ sửa đơn nếu biết giờ về chính xác hơn.
                 if (same == null || same.Estimated && !leave.Estimated)
                 {
                     _state.Current.Remove(same!);
@@ -129,6 +137,8 @@ public partial class LeaveBook(string? file = null)
     private static partial Regex Busy();
     [GeneratedRegex(@"hit your [\w\s-]{0,24}limit|usage limit|limit reached\|\d+|(?<!disk |generation )quota|RESOURCE_EXHAUSTED|rate.?limit|too many requests|\b429\b|out of (usage )?credits|exhausted your", RegexOptions.IgnoreCase)]
     private static partial Regex Spent();
+    [GeneratedRegex(@"this model|\b(opus|sonnet|haiku|fable) (weekly )?limit", RegexOptions.IgnoreCase)]
+    private static partial Regex OneModel();
     [GeneratedRegex(@"not logged in|run /login|log ?in again|sign ?in again|\b401\b|unauthori[sz]ed|authentication|token (has )?(expired|been revoked)|refresh token", RegexOptions.IgnoreCase)]
     private static partial Regex Locked();
     [GeneratedRegex(@"ENOTFOUND|ECONN|EAI_AGAIN|no such host|could not resolve|dns error|connection (error|refused|reset|closed)|network (error|is unreachable)|stream disconnected|error sending request|unable to connect", RegexOptions.IgnoreCase)]
@@ -137,21 +147,24 @@ public partial class LeaveBook(string? file = null)
     private static partial Regex Span();
 
     /// <summary>Đọc lỗi của CLI để biết vì sao nghỉ và khi nào về. Null: lỗi khác, không phải chuyện nghỉ.</summary>
-    public static Leave? Diagnose(AgentKind agent, string? model, AgentResult r, DateTimeOffset now)
+    public static Leave? Diagnose(AgentKind agent, string? model, AgentResult r, DateTimeOffset now, IReadOnlyList<LimitWindow>? known = null)
     {
         var text = r.Error ?? "";
-        var blocked = r.Limits?.Where(l => l.Blocked || l.Used >= 0.999).ToList() ?? [];
-        Leave Make(LeaveReason why, DateTimeOffset? until, bool guess, string? only = null) =>
-            new(agent, only, why, now, until, guess, text.Length > 300 ? text[..300] + "…" : text);
+        // Chỉ xét những khung có tính cho model vừa gọi ("opus" là một họ model).
+        bool Mine(LimitWindow w) => w.Model == null || model == null || model.Contains(w.Model, StringComparison.OrdinalIgnoreCase);
+        var windows = r.Limits?.Where(Mine).ToList() ?? [];
+        Leave Make(LeaveReason why, DateTimeOffset? until, bool guess, string? only = null, bool account = false) =>
+            new(agent, only, why, now, until, guess, text.Length > 300 ? text[..300] + "…" : text, account);
 
         if (Busy().IsMatch(text)) return Make(LeaveReason.Overloaded, now.AddMinutes(3), true);
-        if (Spent().IsMatch(text) || r.Limits?.Any(l => l.Blocked) == true)
+        if (Spent().IsMatch(text) || windows.Any(l => l.Blocked))
         {
-            var hit = blocked.Where(l => l.ResetsAt > now).OrderByDescending(l => l.ResetsAt).FirstOrDefault();
-            // Gemini tính hạn mức theo từng model.
-            var only = hit?.Model ?? (text.Contains("this model", StringComparison.OrdinalIgnoreCase) ? model : null);
-            var until = hit?.ResetsAt ?? ReturnTime(text, now);
-            return Make(LeaveReason.Quota, until ?? now.AddHours(1), until == null, only);
+            var hit = windows.Where(l => (l.Blocked || l.Used >= 0.999) && l.ResetsAt > now).OrderByDescending(l => l.ResetsAt).FirstOrDefault();
+            var account = hit != null ? hit.Model == null : !OneModel().IsMatch(text);
+            if ((hit?.ResetsAt ?? ReturnTime(text, now)) is { } until) return Make(LeaveReason.Quota, until, false, model, account);
+            // Hãng không nói giờ hồi: khung sắp cạn mà lần gọi trước báo thường là khung vừa hết. Không có nữa thì một giờ sau gọi lại.
+            var likely = windows.Concat(known?.Where(Mine) ?? []).Where(l => l.Used >= Tired && l.ResetsAt > now).Min(l => l.ResetsAt);
+            return Make(LeaveReason.Quota, likely ?? now.AddHours(1), true, model, account);
         }
         if (Locked().IsMatch(text)) return Make(LeaveReason.SignedOut, null, false);
         if (Cut().IsMatch(text)) return Make(LeaveReason.Offline, now.AddMinutes(3), true);
@@ -180,6 +193,8 @@ public partial class LeaveBook(string? file = null)
             if (Regex.IsMatch(raw, @":\d{2}") && DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var at))
             {
                 var t = hasDay ? new DateTimeOffset(at, now.Offset) : new DateTimeOffset(now.Date + at.TimeOfDay, now.Offset);
+                // Gọi lại đúng phút hồi mà hãng vẫn báo giờ đó: đợi thêm một chút, không phải tới hôm sau.
+                if (t <= now && now - t < TimeSpan.FromMinutes(10)) return now.AddMinutes(2);
                 if (t <= now) t = hasDay ? t.AddYears(1) : t.AddDays(1);
                 // Hạn mức dài nhất của ba hãng là theo tuần, xa hơn thế là đọc nhầm.
                 if (t - now < TimeSpan.FromDays(32)) return t;

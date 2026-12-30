@@ -76,7 +76,7 @@ public class LeaveTests : IDisposable
     {
         var l = LeaveBook.Diagnose(AgentKind.Codex, "m", new(false, "", null, error), Noon)!;
         Assert.Equal((LeaveReason.Quota, expected, guess), (l.Reason, l.Until!.Value.ToString("MM-dd HH:mm"), l.Estimated));
-        Assert.Equal(error.Contains("this model") ? "m" : null, l.Model);
+        Assert.Equal(("m", !error.Contains("this model")), (l.Model, l.Account));
     }
 
     [Fact] public void Other_errors_are_told_apart()
@@ -107,15 +107,53 @@ public class LeaveTests : IDisposable
         var file = Path.Combine(_root, "nghi-phep.json");
         var book = Book(file);
         Assert.NotNull(book.Note(AgentKind.Codex, "a", Limit("in 2 hours")));
-        Assert.Null(book.Note(AgentKind.Codex, "b", Limit("in 2 hours"))); // cùng một đợt nghỉ thì chỉ báo một lần
+        Assert.Null(book.Note(AgentKind.Codex, "a", Limit("in 2 hours"))); // cùng một đợt nghỉ thì chỉ báo một lần
+        Assert.Null(book.Of(AgentKind.Codex, "b")); // chưa gọi tới thì chưa nghỉ, dù hạn mức chung đã hết
+        Assert.NotNull(book.Out(AgentKind.Codex));
+        Assert.NotNull(book.Note(AgentKind.Codex, "b", Limit("in 2 hours")));
         Assert.NotNull(book.Note(AgentKind.Claude, null, new(false, "", null, "Not logged in")));
         var again = Book(file);
-        Assert.Equal(2, again.Current.Count); Assert.NotNull(again.Of(AgentKind.Codex, "b")); Assert.Null(again.Of(AgentKind.Gemini, "x"));
+        Assert.Equal(3, again.Current.Count); Assert.NotNull(again.Of(AgentKind.Codex, "b")); Assert.Null(again.Of(AgentKind.Gemini, "x"));
         _now += TimeSpan.FromHours(3);
         Assert.Null(again.Of(AgentKind.Codex, "a")); Assert.NotNull(again.Of(AgentKind.Claude, null));
         again.Recall(AgentKind.Claude);
-        Assert.Empty(again.Current); Assert.Equal(2, again.Past.Count);
+        Assert.Empty(again.Current); Assert.Equal(3, again.Past.Count);
         File.WriteAllText(file, "hỏng"); Assert.Empty(Book(file).Current);
+    }
+
+    [Fact] public void Return_time_falls_back_to_the_last_known_limits()
+    {
+        var book = Book();
+        LimitWindow W(string name, double used, int hours, string? model = null) => new(name, used, Noon.AddHours(hours), model);
+        book.Note(AgentKind.Claude, "opus", Ok(AgentKind.Claude, "x") with { Limits = [W("5 giờ", 0.97, 3), W("tuần", 0.4, 90), W("tuần", 0.99, 2, "sonnet")] });
+        var l = book.Note(AgentKind.Claude, "opus", new(false, "", null, "You've hit your limit"))!;
+        Assert.Equal((Noon.AddHours(3), true, "opus"), (l.Until!.Value, l.Estimated, l.Model));
+
+        // Khung riêng của Sonnet đã cạn không làm Opus nghỉ.
+        var other = new AgentResult(false, "", null, "CLI kết thúc mà không trả lời") { Limits = [W("tuần", 1, 90, "sonnet") with { Blocked = true }] };
+        Assert.Null(LeaveBook.Diagnose(AgentKind.Claude, "opus", other, Noon));
+        Assert.False(LeaveBook.Diagnose(AgentKind.Claude, "sonnet", other, Noon)!.Account);
+        // Gọi lại đúng phút hồi mà vẫn bị từ chối: chờ thêm vài phút, không phải tới hôm sau.
+        Assert.Equal(Noon.AddMinutes(2), LeaveBook.ReturnTime("Try again at 12:00 PM.", Noon));
+        Assert.Equal(Noon.AddSeconds(150), LeaveBook.ReturnTime("Try again at 12:00 PM.", Noon.AddSeconds(30)));
+    }
+
+    [Fact] public async Task Only_the_called_model_goes_on_leave_and_is_called_again()
+    {
+        var spent = true;
+        var (r, ws) = await Go(Book(), (a, q) =>
+        {
+            if (Id(q) == "T1" && a == AgentKind.Codex && spent) { spent = false; return Limit("in 1 hour"); }
+            if (Id(q) == "T2") lock (_root) _now += TimeSpan.FromHours(2);
+            return Office(a, q, Plan(T("T1", "dev"), T("T2", "junior_dev", after: "T1"), T("T3", "dev", after: "T2")));
+        });
+        using var _ = ws;
+        Assert.Equal(Outcome.Approved, r.Outcome);
+        var writes = _calls.Where(c => Id(c.Request) != "").Select(c => (Id(c.Request), c.Agent)).ToList();
+        // Lập trình viên dùng model khác của ChatGPT nên vẫn nhận việc; hết giờ nghỉ thì kỹ sư được gọi lại.
+        Assert.Contains(("T2", AgentKind.Codex), writes);
+        Assert.Equal(("T3", AgentKind.Codex), writes[^1]);
+        Assert.Equal("", _boards[^1].Jobs.Single(j => j.Id == "T3").CoverFor);
     }
 
     [Fact] public async Task Colleague_takes_over_the_half_done_desk()
@@ -131,7 +169,7 @@ public class LeaveTests : IDisposable
         Assert.Equal(["T1.txt", "T2.txt", "do-dang.txt"], (await ws.ChangesAsync()).Select(c => c.Path));
         Assert.Single(_calls, c => c.Agent == AgentKind.Codex && c.Request.Access == Access.Write); // đã biết nghỉ thì không gọi nữa
         Assert.All(_boards[^1].Jobs.Where(j => j.Planned), j => Assert.Equal("Kỹ sư phần mềm", j.CoverFor));
-        Assert.Contains(_said, s => s.Title.StartsWith("Thông báo nghỉ: ChatGPT") && s.Text.Contains("về lúc 15:00") && s.Text.Contains("Họa sĩ đồ họa"));
+        Assert.Contains(_said, s => s.Title.StartsWith("Thông báo nghỉ: ChatGPT") && s.Text.Contains("về lúc 15:00") && s.Text.Contains("Kỹ sư phần mềm") && !s.Text.Contains("Họa sĩ đồ họa"));
     }
 
     [Fact] public async Task Someone_acts_as_director_until_the_director_returns()
