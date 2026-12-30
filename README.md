@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="112" alt="AI Team icon: three AI teammates behind one laptop">
+
 # AI Team Agent
 
 **Your own software company, staffed by Claude, ChatGPT and Gemini.**
@@ -144,7 +146,7 @@ The **Lịch nghỉ** (leave schedule) tab and the **Nhân sự** page show who 
 ## Requirements
 
 - Windows 10 or 11, 64-bit
-- [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) to run, or the .NET 9 SDK to build
+- Nothing else for the downloaded app: .NET is included. Building from source needs the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0).
 - [Git](https://git-scm.com/) 2.40 or newer
 - At least one of these CLIs, signed in. Reviews need at least two.
 
@@ -158,6 +160,10 @@ The app shows an install or sign-in button for any AI that is not ready. Google 
 
 ## Install and run
 
+Download `AITeam.exe` from the [latest release](https://github.com/zenix-vn/AI-Team-Agent/releases/latest) and open it. There is no installer. The file is not code-signed, so Windows SmartScreen may warn you the first time: choose **More info**, then **Run anyway**.
+
+To build it yourself:
+
 ```powershell
 git clone https://github.com/zenix-vn/AI-Team-Agent.git
 cd AI-Team-Agent
@@ -165,7 +171,7 @@ pwsh ./build.ps1      # runs the tests, then builds dist/AITeam.exe
 ./dist/AITeam.exe
 ```
 
-`build.ps1` needs the .NET 9 SDK.
+`build.ps1` needs the .NET 9 SDK, and `dist/AITeam.exe` uses the .NET 9 Desktop Runtime installed with it. `pwsh ./build.ps1 -Release` also builds the standalone `dist/release/AITeam.exe`. The icon is drawn by `tools/make_icon.py`.
 
 ## Using the app
 
