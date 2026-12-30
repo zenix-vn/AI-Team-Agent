@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>AITeam</AssemblyName>
+    <RootNamespace>AiTeam</RootNamespace>
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.1.0</Version>
+    <Product>AI Team</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AiTeam.Core\AiTeam.Core.csproj" />
+  </ItemGroup>
+</Project>
