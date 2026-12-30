@@ -55,7 +55,7 @@ public partial class MainWindow
     async void Run_Click(object sender, RoutedEventArgs e) => await RunTaskAsync(PromptBox.Text.Trim());
 
     /// <summary>merge: chỉ hợp nhất bản sao với project, không có việc mới nên task được phép rỗng.</summary>
-    async Task RunTaskAsync(string task, Design? design = null, bool merge = false)
+    async Task RunTaskAsync(string task, Design? design = null, bool merge = false, bool remote = false)
     {
         if (!RunButton.IsEnabled || _cts != null) return;
         var project = Current;
@@ -69,6 +69,8 @@ public partial class MainWindow
         if (mode == TeamMode.Single && builder is { } w && !ready.Contains(w)) { StatusText.Text = $"{CliLocator.Name(w)} chưa sẵn sàng."; return; }
 
         _cts = new CancellationTokenSource();
+        _run = Guid.NewGuid().ToString("N")[..12];
+        string? next = null, answers = null;
         var token = _cts.Token;
         SetWorking(true);
         var done = new TaskCompletionSource();
@@ -137,9 +139,13 @@ public partial class MainWindow
             var options = new TeamOptions(mode, builder, ready, RoundsBox.SelectedIndex, _s.Models, null, _catalog, ParallelBox.SelectedIndex + 1, dossier, _leaves);
             team = new TeamRunner(_runner,
                 (k, ev) => { if (!company) Dispatcher.BeginInvoke(() => AddLive(k, ev)); },
-                (t, b) => Dispatcher.Invoke(() => AddStage(t, b)),
+                (t, b) =>
+                {
+                    if (t.EndsWith(" trả lời")) answers += $"# {t}\n{b}\n\n";
+                    Dispatcher.Invoke(() => AddStage(t, b));
+                },
                 step => Dispatcher.Invoke(() => UpdateProgress(step)),
-                b => _board = b, AddWork, ApproveBox.IsChecked == true ? AskClientAsync : null);
+                b => { var old = _board; _board = b; ReportStep(old, b); }, AddWork, ApproveBox.IsChecked == true ? AskClientAsync : null);
             var r = await Task.Run(() => team.RunAsync(task, ws, options, token));
             if (design != null && r.Outcome != Outcome.Failed) await VerifyDesign(design, ws, existing!);
             result = r.Outcome switch
@@ -150,8 +156,12 @@ public partial class MainWindow
             summary = r.Summary;
             AddStage("Kết quả: " + result, summary);
             StatusText.Text = $"{result}. {summary}";
-            if (design == null && r.Outcome != Outcome.Failed) PromptBox.Clear();
-            if (r.NextBrief is { Length: > 0 } brief)
+            if (r.Outcome != Outcome.Answered) answers = null;
+            next = r.NextBrief;
+            // Việc giao từ Telegram không đụng tới điều đang gõ dở trên máy.
+            var free = !remote || PromptBox.Text.Trim() == "";
+            if (design == null && r.Outcome != Outcome.Failed && free) PromptBox.Clear();
+            if (r.NextBrief is { Length: > 0 } brief && free)
             {
                 PromptBox.Text = "Làm tiếp phần giám đốc còn yêu cầu sửa:\n\n" + brief;
                 StatusText.Text += " Phần còn lại đã điền sẵn ở ô giao việc, bấm Chạy để nhóm làm tiếp.";
@@ -174,8 +184,10 @@ public partial class MainWindow
             catch (Exception ex) { Report(ex); }
             _cts.Dispose();
             _cts = null;
+            _run = null;
             SetWorking(false);
             Attention();
+            if (remote || _logFile != null) ReportResult(result, summary, answers, next, team?.EstimatedUsd);
             done.SetResult();
         }
     }

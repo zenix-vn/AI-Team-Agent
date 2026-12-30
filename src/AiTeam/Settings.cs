@@ -25,6 +25,13 @@ public class Settings
     public bool ApprovePlan { get; set; } = true;
     /// <summary>Tuỳ chọn: file JSON dạng {"projects":[{"path":"..."}]} để hiện sẵn danh sách project.</summary>
     public string HubFile { get; set; } = "";
+    /// <summary>Token bot Telegram, đã mã hoá bằng tài khoản Windows này. Rỗng là chưa dùng.</summary>
+    public string TelegramToken { get; set; } = "";
+    /// <summary>Tài khoản Telegram duy nhất được điều khiển app; 0 là chưa ghép.</summary>
+    public long TelegramOwner { get; set; }
+    public string TelegramOwnerName { get; set; } = "";
+    public bool TelegramTasks { get; set; } = true;
+    public bool TelegramSteps { get; set; } = true;
 
     public static Settings Load()
     {

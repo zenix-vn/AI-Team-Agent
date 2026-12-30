@@ -210,9 +210,10 @@ public partial class MainWindow
     {
         var answer = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = ct.Register(() => answer.TrySetCanceled(ct));
+        var gate = Guid.NewGuid().ToString("N")[..12];
         await Dispatcher.InvokeAsync(() =>
         {
-            _approval = answer;
+            (_approval, _gate) = (answer, gate);
             var again = board.Docs?.Any(d => d.Version > 1) == true;
             (string Title, string Hint, string Yes, string See, string Status) = board.Stage switch
             {
@@ -237,13 +238,19 @@ public partial class MainWindow
             Compact();
             Office.BriefBox.ScrollToHome();
             Attention();
+            _bot?.Present(board, gate, board.Stage == CompanyStage.DesignApproval ? Screens(WorkFolder).Take(10).Select(s => (s.File, s.Name)).ToList() : []);
         });
-        try { return await answer.Task; }
+        try
+        {
+            var reply = await answer.Task;
+            if (_answered != gate) _bot?.Say(string.IsNullOrWhiteSpace(reply) ? "Bạn đã duyệt trên máy tính, công ty làm tiếp." : "Bạn đã gửi góp ý trên máy tính, công ty đang xử lý.", silent: true);
+            return reply;
+        }
         finally
         {
             await Dispatcher.InvokeAsync(() =>
             {
-                _approval = null;
+                (_approval, _gate) = (null, null);
                 HideDrawer();
                 Greet();
                 StatusText.Text = "Công ty đang làm việc…";

@@ -16,6 +16,7 @@ The app drives the official command-line tools of Claude Code, Codex and Antigra
 - **Design first, then slicing.** Designers deliver finished screens as pictures. Slicers cut them into assets and a static mockup, and engineers build on that mockup.
 - **Sick leave.** When an AI runs out of its plan limit, its employees go on leave until the limit resets and colleagues on another AI take over the unfinished work.
 - **An office you can watch.** Cartoon employees sit at their desks and show what each AI is really doing, with progress, project file, test results and cost.
+- **Telegram.** Connect your own bot to get updates, give jobs and approve each step from your phone.
 - **You keep control.** In a project with Git, the work stays in a separate copy until you read the diff and apply it.
 
 It also manages your list of projects, everyday Git and GitHub actions, a small design studio and the history of every run.
@@ -28,6 +29,7 @@ It also manages your list of projects, everyday Git and GitHub actions, a small 
 - [Requirements](#requirements)
 - [Install and run](#install-and-run)
 - [Using the app](#using-the-app)
+- [Telegram](#telegram)
 - [Cost control](#cost-control)
 - [Safety](#safety)
 - [Customising the staff](#customising-the-staff)
@@ -187,6 +189,33 @@ The left navigation has eight pages: **Tổng quan** (overview), **Dự án** (p
 6. On **Thiết kế**, request a PNG/JPG image, SVG logo, or HTML/CSS mockup. Image creation uses Codex and succeeds only when its configured CLI/model has a working image-generation tool available; otherwise the run reports the missing capability. Choose **Xem và gộp…** to review the entire pending diff in **Làm việc → Thay đổi**, then press **Gộp vào project** to apply it.
 7. On **Lịch sử**, review completed, stopped, or failed runs and their estimated cost. **Nhân sự** and **Cài đặt** let you manage staff/model preferences and CLI readiness.
 
+## Telegram
+
+Optional. With your own Telegram bot you can follow and direct the company from your phone.
+
+**Connect it**
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather). Send `/newbot` to create a bot, or `/mybots` to pick one you have and read its API token.
+2. In the app, open **Cài đặt → Telegram**, paste the token and press **Kết nối**.
+3. Press **Mở Telegram trên máy này** and then **Start**, or open the bot on your phone and send it the code shown in the app. A code works once and expires after ten minutes.
+
+**What you can do**
+
+- Send a message to give a job. The bot shows the project and the text, and nothing starts until you press **Giao việc**. Plan limits are used as for any other run.
+- When the company presents the project design, the interface or the product, the bot sends the project file, the design pictures or the test results. Press the button to approve, or send your feedback as a message.
+- `/trangthai` shows progress, `/duan` changes the project and `/dung` stops the run.
+- When a run ends, the bot sends the result, the time and the estimated cost.
+
+**Limits and safety**
+
+- The computer must be on and the app open. Messages sent while the app was closed are not carried out; the bot asks you to send them again.
+- Only the one paired account is obeyed, and only in a private chat. Everyone else is ignored.
+- An approval button belongs to one presentation. An old button cannot approve a newer one.
+- Applying changes to your project, committing and pushing can only be done on the computer. Projects without Git cannot be given jobs from Telegram, because the app could not undo them.
+- The token is encrypted with your Windows account (DPAPI). Programs running under that account, including the AI CLIs, could still read it. If you think it leaked, revoke it in @BotFather.
+- Messages and pictures pass through Telegram's servers, and bot chats are not end-to-end encrypted. Do not connect a bot for projects that must not leave your computer.
+- Turn off **Giao việc và duyệt qua Telegram** to receive notifications only.
+
 ## Cost control
 
 - The director is told to choose the cheapest person who can do each task well, and to merge very small parts, because every task means reading the project again.
@@ -267,7 +296,7 @@ Everything is in `%LOCALAPPDATA%\AiTeam`:
 
 | Path | Content |
 |---|---|
-| `settings.json` | Appearance, working mode, model choices, fix rounds, people working at once, approval setting and recent projects |
+| `settings.json` | Appearance, working mode, model choices, fix rounds, people working at once, approval setting, recent projects, and the encrypted Telegram token with the paired account |
 | `models.json` | Your staff table, if you made one |
 | `projects.json` | The project list |
 | `cong-ty\` | The latest company state of each project: project file, jobs, test results |
@@ -275,7 +304,7 @@ Everything is in `%LOCALAPPDATA%\AiTeam`:
 | `nhat-ky\` | A Markdown log and a small JSON summary of every run |
 | `worktrees\` | Working copies that are not applied or discarded yet, and temporary desks next to them |
 
-Set the environment variable `AITEAM_DATA_DIR` to an absolute path to keep this data somewhere else, for example while testing.
+Set the environment variable `AITEAM_DATA_DIR` to an absolute path to keep this data somewhere else, for example while testing. `AITEAM_TELEGRAM_API` points the Telegram bot at another Bot API server.
 
 Optional: set `HubFile` in `settings.json` to a JSON file shaped like `{"projects":[{"path":"C:\\code\\app"}]}` to import new folders at every startup. Recent folders are imported only on first setup. Removed paths stay excluded until you add them manually.
 
@@ -292,6 +321,7 @@ C# and WPF on .NET 9, with no third-party runtime packages.
 | Project workspaces | `src/AiTeam.Core/Workspace.cs`, `Recovery.cs`, `Projects.cs`, `History.cs` | Snapshots, worktrees, three-way merge, reopening pending work, project list, and run history |
 | Git and GitHub | `src/AiTeam.Core/GitService.cs`, `GitHubService.cs` | Local Git and optional GitHub CLI operations |
 | Design | `src/AiTeam.Core/Design.cs` | Design request validation and generated asset checks |
+| Telegram | `src/AiTeam.Core/Telegram.cs`, `TelegramBot.cs`, `TelegramText.cs`, `src/AiTeam/Pages/TelegramPage.cs` | Bot API client, pairing and commands, message texts, and the settings page |
 | Desktop UI | `src/AiTeam/`, `Pages/` | WPF application, navigation, the pages and the shared interface kit (`Pages/Ui.cs`) |
 | Company page | `src/AiTeam/CompanyPage.cs`, `Views/CompanyView.xaml`, `Office/` | The office scene, stages, approval dialogue, project file, employee details and leave schedule |
 | Artwork | `src/AiTeam/Assets/`, `tools/cut_sprites.py` | Characters, rooms, icons and fonts, and the script that cuts the source sheets |
@@ -329,6 +359,7 @@ Behaviour worth knowing if you change the CLI code (seen with Claude Code 2.1.35
 - Image creation depends on the image tool of the Codex CLI and your plan. It worked with Codex on 30 December 2026.
 - Leave handling is tested with simulated limit errors in the formats the CLIs use. A new wording from a vendor may be treated as an ordinary failure; a stand-in still takes over, but without a return time.
 - The twelve-stage process is new in 0.2.2. It is covered by tests and by full runs of the app with a scripted stand-in for Claude; it has not yet been run from start to finish with the real AIs.
+- Telegram: connecting a real bot and sending messages to it has been tried. Giving jobs and approving have been tested in full with a local stand-in for the Telegram server. The bot reads text only, not pictures, files or voice messages.
 - There are no automated UI tests.
 - The three-way merge, used by desks and by **Gộp vào project**, needs Git 2.40 or newer.
 - Submodules are not filled in inside the working copy.

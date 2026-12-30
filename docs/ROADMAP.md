@@ -35,6 +35,7 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 - [x] Quy trình 12 bước với ba lần trình khách: hồ sơ thiết kế dự án, giao diện, sản phẩm. Góp ý được tiếp nhận, phân tích và bổ sung vào tài liệu có đánh số bản rồi trình lại.
 - [x] Khách duyệt hồ sơ xong thì các phòng Thiết kế, Kỹ thuật, Kiểm định phân tích phần của mình trước khi chia việc; phạm vi đổi ở bước duyệt giao diện thì chia lại phần việc còn lại.
 - [x] Làm lại các trang Tổng quan, Dự án, Git, Thiết kế, Lịch sử, Nhân sự, Cài đặt trên một bộ giao diện chung; sửa nhân viên ngay trong app.
+- [x] Telegram: thông báo, giao việc, duyệt và góp ý từ điện thoại qua bot của người dùng; chỉ nghe một tài khoản đã ghép.
 - [ ] Chạy trọn quy trình 12 bước với AI thật.
 - [ ] Kiểm tra tương phản, DPI, bàn phím.
 - [ ] Xác minh GitHub trực tuyến.
@@ -77,6 +78,7 @@ AI-Team hướng tới một trung tâm điều hành mọi dự án phần mề
 
 - Không push khi chưa có xác nhận rõ ràng của người dùng; hiển thị và xác nhận đúng remote/đích trước khi push.
 - Không force push.
-- Không lưu token dịch vụ trong AI-Team; dùng cơ chế đăng nhập của công cụ chính thức khi cần.
+- Không lưu token dịch vụ trong AI-Team; dùng cơ chế đăng nhập của công cụ chính thức khi cần. Ngoại lệ duy nhất là token bot Telegram do người dùng tự nhập, được mã hoá bằng tài khoản Windows.
+- Từ xa (Telegram) chỉ giao việc, duyệt và dừng. Gộp, commit và push luôn làm trên máy tính.
 - Không xoá thư mục dự án. Dọn worktree do ứng dụng tạo chỉ trong quy trình gộp/bỏ thay đổi được người dùng chọn.
 - Người dùng xem và duyệt thay đổi trước khi áp dụng vào dự án.

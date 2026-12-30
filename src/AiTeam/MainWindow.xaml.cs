@@ -59,9 +59,10 @@ public partial class MainWindow : Window
         SetupProgress();
         SetupCompany();
         UpdateControls();
+        StartTelegram();
 
         SystemEvents.UserPreferenceChanged += SystemThemeChanged;
-        Closed += (_, _) => { SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _pending?.Dispose(); };
+        Closed += (_, _) => { SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _pending?.Dispose(); _bot?.Dispose(); };
         Loaded += async (_, _) => await Task.WhenAll(RefreshAsync(), RestoreAsync());
     }
 

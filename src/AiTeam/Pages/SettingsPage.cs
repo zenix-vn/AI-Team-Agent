@@ -48,8 +48,8 @@ public partial class MainWindow
 
     FrameworkElement SettingsPage()
     {
-        string[] titles = ["Giao diện", "Thành viên AI", "Quy trình", "Dữ liệu", "Giới thiệu"];
-        string[] icons = ["icon_palette.png", "icon_people.png", "icon_clipboard.png", "icon_folder.png", "icon_home.png"];
+        string[] titles = ["Giao diện", "Thành viên AI", "Quy trình", "Telegram", "Dữ liệu", "Giới thiệu"];
+        string[] icons = ["icon_palette.png", "icon_people.png", "icon_clipboard.png", "icon_bell.png", "icon_folder.png", "icon_home.png"];
         var nav = new StackPanel();
         void Select(int index)
         {
@@ -69,7 +69,8 @@ public partial class MainWindow
                 0 => Appearance(),
                 1 => AgentPreferences(),
                 2 => WorkflowPreferences(),
-                3 => StoragePreferences(),
+                TelegramCategory => TelegramPreferences(),
+                4 => StoragePreferences(),
                 _ => Ui.Stack(0, AboutTeam())
             });
         }
@@ -165,15 +166,16 @@ public partial class MainWindow
             choice.SetBinding(ComboBox.SelectedIndexProperty, new Binding("SelectedIndex") { Source = box, Mode = BindingMode.TwoWay });
             return choice;
         }
-        Border Setting(string label, string hint, Control control)
-        {
-            System.Windows.Automation.AutomationProperties.SetName(control, label);
-            return Ui.Card(Ui.Split(Ui.Stack(4, Ui.Text(label, 15, true), Ui.Muted(hint)), control));
-        }
         return Ui.Stack(12, Ui.Heading("Quy trình", 21),
             Setting("Trình tôi duyệt", "Công ty dừng chờ bạn ở ba chỗ: hồ sơ thiết kế dự án, giao diện, và sản phẩm trước khi bàn giao.", approve),
             Setting("Số vòng sửa tối đa", "Chọn 0 để bỏ qua bước sửa sau khi kiểm tra.", Mirror(RoundsBox)),
             Setting("Số người làm cùng lúc", "Càng nhiều người cùng làm, máy càng bận và hạn mức càng nhanh hết.", Mirror(ParallelBox)));
+    }
+
+    static Border Setting(string label, string hint, Control control)
+    {
+        System.Windows.Automation.AutomationProperties.SetName(control, label);
+        return Ui.Card(Ui.Split(Ui.Stack(4, Ui.Text(label, 15, true), Ui.Muted(hint)), control));
     }
 
     FrameworkElement StoragePreferences()
