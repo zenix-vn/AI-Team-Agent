@@ -4,7 +4,7 @@ A Windows desktop app that runs **Claude**, **ChatGPT (Codex)** and **Gemini (An
 
 Claude Opus is the project director. It studies your project, splits the job, and gives each part to the cheapest model that can do it well. A model from a different vendor reviews the result, and the director signs it off. You look at the diff and decide whether it goes into your project.
 
-The app drives the official command-line tools with the accounts you are already signed in to. It needs no API keys. The interface is in Vietnamese.
+The app drives the official AI command-line tools with accounts you are already signed in to. It needs no AI API keys. The interface is in Vietnamese.
 
 ![The staff table in the app](docs/staff.png)
 
@@ -22,6 +22,7 @@ The app drives the official command-line tools with the accounts you are already
 - [Architecture](#architecture)
 - [Troubleshooting](#troubleshooting)
 - [Limitations](#limitations)
+- [Roadmap](docs/ROADMAP.md)
 
 ## How it works
 
@@ -42,7 +43,7 @@ flowchart TD
 2. **Work.** Tasks that edit files run one after another in the same working copy, so staff never overwrite each other. Neighbouring read-only tasks run in parallel. Each person sees the reports of the colleagues before them.
 3. **Review.** The reviewer comes from a different vendor than the people who wrote the code. Hard jobs can get two reviewers.
 4. **Sign-off.** For medium and hard jobs, or when a review fails, the director resumes its own session and decides: approve, or send it back with instructions to a named person. The number of fix rounds is limited (0 to 3, your choice).
-5. **Hand-over.** Nothing touches your project until you press **Gộp vào project** (apply).
+5. **Hand-over.** AI changes stay in a worktree until you press **Gộp vào project** (apply) or discard them. Git actions such as commit and push are separate actions you start from the **Git** page; push asks you to confirm its destination.
 
 If someone cannot work, for example because a plan limit is reached, a stand-in from the staff table takes over. This includes the director.
 
@@ -82,7 +83,7 @@ Two models are left out on purpose. Claude Fable needs extra usage credits on so
 
 - Windows 10 or 11, 64-bit
 - [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) to run, or the .NET 9 SDK to build
-- [Git](https://git-scm.com/)
+- [Git](https://git-scm.com/) 2.40 or newer
 - At least one of these CLIs, signed in. Reviews need at least two.
 
 | AI | CLI | Where the app looks | Install |
@@ -106,18 +107,15 @@ pwsh ./build.ps1      # runs the tests, then builds dist/AITeam.exe
 
 ## Using the app
 
-1. Wait until the members you want show **Sẵn sàng** (ready).
-2. Choose the project folder at the top.
-3. Choose a way of working. **Công ty** is the default.
-4. Describe the job in the box at the bottom and press **Chạy** (run) or `Ctrl+Enter`.
-5. Follow the work in the tabs:
-   - **Trao đổi của nhóm**: the work plan, reports, reviews, decisions and cost
-   - **Từng AI đang làm gì**: live output of each AI
-   - **Thay đổi**: the diff
-   - **Nhân sự và chi phí**: the staff table
-6. Press **Gộp vào project** to apply the changes, or **Bỏ thay đổi** to discard them. You can also write a follow-up first, and the company continues from the same working copy.
+The left navigation has eight pages: **Tổng quan** (overview), **Dự án** (projects), **Làm việc** (run AI work), **Git**, **Thiết kế** (design), **Lịch sử** (history), **Nhân sự** (staff), and **Cài đặt** (settings). The project selector at the top chooses the active project.
 
-The app never commits. Applied changes appear as uncommitted edits in your project.
+1. On **Dự án**, add/import a folder, create a project, or clone a repository. Creating a project initializes Git on `main` and requires Git identity to be configured.
+2. On **Cài đặt**, wait for the AI CLIs you want to use to show **Sẵn sàng**. Choose a theme here too.
+3. On **Làm việc**, choose a mode, enter a request, and press **Chạy** or `Ctrl+Enter`. Review the plan, live output, diff, and estimated cost. Press **Dừng** to cancel a running task.
+4. In the **Thay đổi** tab, read each file's diff and untick files you do not want. Press **Gộp vào project** to apply, or **Bỏ thay đổi** to discard. A follow-up request continues from the same working copy. If you close the app first, the pending changes are there when you open the project again.
+5. On **Git**, inspect status, diffs, commits, and branches, then use the available Git actions. Commit, push, repository creation, and pull request creation require you to press the relevant action; push shows its destination for confirmation. GitHub actions require the optional GitHub CLI (`gh`) and a signed-in account.
+6. On **Thiết kế**, request a PNG/JPG image, SVG logo, or HTML/CSS mockup. Image creation uses Codex and succeeds only when its configured CLI/model has a working image-generation tool available; otherwise the run reports the missing capability. Choose **Xem và gộp…** to review the entire pending diff in **Làm việc → Thay đổi**, then press **Gộp vào project** to apply it.
+7. On **Lịch sử**, review completed, stopped, or failed runs and their estimated cost. **Nhân sự** and **Cài đặt** let you manage staff/model preferences and CLI readiness.
 
 ## Cost control
 
@@ -133,10 +131,12 @@ Before starting a CLI, the app removes variables such as `ANTHROPIC_API_KEY`, `O
 
 ## Safety
 
-**Projects with Git** (at least one commit): the company works in a separate Git worktree made from your latest commit.
+**Projects with Git** (at least one commit): the company works in a separate Git worktree that starts from your project as it is now, including changes you have not committed. Your files, staging area and branches are not touched when it starts.
 
-- Your project changes only when you apply. The app first checks that the patch fits, and applies nothing if it does not.
-- Uncommitted changes in your project are not visible to the company. The app warns you before starting.
+- Your project changes only when you press **Gộp vào project**.
+- If you edited the project in the meantime, the app does a three-way merge, so edits in different places are both kept.
+- If both sides changed the same lines, nothing is applied. The app offers to let the company merge the two versions in the working copy; you then read the result and apply it.
+- New files over 50 MB are left out of the working copy, and the app tells you which.
 - Files ignored by Git, such as `node_modules` or `.env`, are not in the working copy, so some builds or tests cannot run there.
 
 **Projects without Git**: the AIs edit the folder directly and the app cannot undo it. It asks first.
@@ -188,26 +188,28 @@ Everything is in `%LOCALAPPDATA%\AiTeam`:
 
 | Path | Content |
 |---|---|
-| `settings.json` | Window choices and recent projects |
+| `settings.json` | Appearance, working mode, model choices and recent projects |
 | `models.json` | Your staff table, if you made one |
-| `nhat-ky\` | A Markdown log of every run |
+| `projects.json` | The project list |
+| `nhat-ky\` | A Markdown log and a small JSON summary of every run |
 | `worktrees\` | Working copies that are not applied or discarded yet |
 
-Optional: set `HubFile` in `settings.json` to a JSON file shaped like `{"projects":[{"path":"C:\\code\\app"}]}` to fill the project list.
+Set the environment variable `AITEAM_DATA_DIR` to an absolute path to keep this data somewhere else, for example while testing.
+
+Optional: set `HubFile` in `settings.json` to a JSON file shaped like `{"projects":[{"path":"C:\\code\\app"}]}` to import new folders at every startup. Recent folders are imported only on first setup. Removed paths stay excluded until you add them manually.
 
 ## Architecture
 
 C# and WPF on .NET 9, with no third-party runtime packages.
 
-| File | Role |
-|---|---|
-| `src/AiTeam.Core/Agents.cs` | Finds and runs the CLIs, reads their JSON streams, counts tokens |
-| `src/AiTeam.Core/Company.cs` | Director, assignments, review, sign-off and fix rounds |
-| `src/AiTeam.Core/Team.cs` | The two simpler modes, difficulty rating, cost report |
-| `src/AiTeam.Core/Catalog.cs` | Staff, models, prices |
-| `src/AiTeam.Core/Workspace.cs` | Git worktrees, diff, apply |
-| `src/AiTeam/` | The WPF window |
-| `tests/AiTeam.Tests/` | xUnit tests, using fake AIs and temporary Git repositories |
+| Area | Files | Role |
+|---|---|---|
+| Core orchestration | `src/AiTeam.Core/Agents.cs`, `Company.cs`, `Team.cs`, `Catalog.cs` | CLI discovery and execution, task routing, review, staff, and cost estimates |
+| Project workspaces | `src/AiTeam.Core/Workspace.cs`, `Recovery.cs`, `Projects.cs`, `History.cs` | Snapshots, worktrees, three-way merge, reopening pending work, project list, and run history |
+| Git and GitHub | `src/AiTeam.Core/GitService.cs`, `GitHubService.cs` | Local Git and optional GitHub CLI operations |
+| Design | `src/AiTeam.Core/Design.cs` | Design request validation and generated asset checks |
+| Desktop UI | `src/AiTeam/` | WPF application, navigation, and pages |
+| Tests | `tests/AiTeam.Tests/` | xUnit tests with fake AIs and temporary Git repositories |
 
 Run the tests with `dotnet test tests/AiTeam.Tests`. They make no AI calls.
 
@@ -225,13 +227,18 @@ Behaviour worth knowing if you change the CLI code (seen with Claude Code 2.1.35
 | **Chưa có CLI** (no CLI) | Press **Cài CLI**, then **Kiểm tra lại** |
 | **Chưa đăng nhập** (not signed in) | Press **Đăng nhập**, finish in the window that opens, then **Kiểm tra lại** |
 | An AI reached its limit | Nothing; a stand-in takes over. Untick it to stop trying it |
-| Changes cannot be applied | Your project changed since the run started. The working copy path is shown in the **Thay đổi** tab |
+| Changes cannot be applied | Your project changed in the same place. Answer **Yes** to let the company merge both versions, then review and apply. Your project stays as it is until then |
+| A run ends as **Chưa đạt review** | The director's remaining instructions are filled in for you. Press **Chạy** to continue, or read the diff and decide yourself |
 | Windows warns about an unknown publisher | The build is not code-signed |
 
 ## Limitations
 
 - Windows only, and the interface is Vietnamese only.
-- Editing tasks run one at a time.
+- One AI run at a time; editing tasks within a run are sequential.
+- GitHub features need `gh`, network access, and an authenticated account. GitHub has only been tested with a local simulation, not against a live account.
+- Image creation depends on the image tool of the Codex CLI and your plan. It worked with Codex on 30 December 2026.
+- There are no automated UI tests.
+- The three-way merge needs Git 2.40 or newer.
 - Submodules are not filled in inside the working copy.
 - Model names and prices change often. The defaults were checked on 30 December 2026.
 
@@ -240,3 +247,5 @@ This is an independent project, not affiliated with Anthropic, OpenAI or Google.
 ## License
 
 No license has been chosen yet, so default copyright applies.
+
+See the [product roadmap](docs/ROADMAP.md) for planned stages and current 0.2 status.

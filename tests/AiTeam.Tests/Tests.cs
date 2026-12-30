@@ -167,7 +167,8 @@ public class CompanyTests
     [Fact] public async Task Gives_up_after_rounds()
     {
         var f = Company(Plan("medium", "dev"), _ => TeamRunner.Fix, _ => """{"decision":"fix","staff":"dev","brief":"b"}""");
-        Assert.Equal(Outcome.NotApproved, (await Go(f, rounds: 1)).Outcome);
+        var r = await Go(f, rounds: 1);
+        Assert.Equal((Outcome.NotApproved, "b"), (r.Outcome, r.NextBrief));
         Assert.Equal(2, f.Calls.Count(c => c.R.Access == Access.Write));
     }
 
@@ -222,8 +223,8 @@ public class CompanyTests
     }
 
     [Fact] public void Absolute_file_links_are_shortened() =>
-        Assert.Equal("xem a.py:12, b.py và [web](https://x.y/z)",
-            TeamRunner.ShortLinks("xem [a.py](file:///C:/w/a.py#L12-L14), [b.py](file:///C:/w/b.py) và [web](https://x.y/z)"));
+        Assert.Equal("xem a.py:12, b.py, c.png và [web](https://x.y/z)",
+            TeamRunner.ShortLinks("xem [a.py](file:///C:/w/a.py#L12-L14), [b.py](file:///C:/w/b.py), [c.png](C:/w/c.png) và [web](https://x.y/z)"));
 
     [Fact] public async Task Chosen_worker_is_not_swapped()
     {
@@ -316,7 +317,7 @@ public class WorkspaceTests : IDisposable
     public async Task Edit_add_delete_roundtrip(string crlf)
     {
         await Init(crlf);
-        var ws = await Workspace.CreateIsolatedAsync(Path.Combine(Repo, "sub"), Path.Combine(_root, "wt"));
+        using var ws = await Workspace.CreateIsolatedAsync(Path.Combine(Repo, "sub"), Path.Combine(_root, "wt"));
         Assert.EndsWith("sub", ws.WorkDir.TrimEnd('\\'));
         var t = ws.WorktreeRoot!;
         File.WriteAllText(Path.Combine(t, "a.txt"), "một\r\nHAI\r\nba\r\n");
@@ -334,7 +335,7 @@ public class WorkspaceTests : IDisposable
     [Fact] public async Task Conflict_leaves_project_untouched()
     {
         await Init("false");
-        var ws = await Workspace.CreateIsolatedAsync(Repo, Path.Combine(_root, "wt"));
+        using var ws = await Workspace.CreateIsolatedAsync(Repo, Path.Combine(_root, "wt"));
         File.WriteAllText(Path.Combine(ws.WorkDir, "a.txt"), "AI\r\n");
         File.WriteAllText(Path.Combine(ws.WorkDir, "new.txt"), "AI\r\n");
         File.WriteAllText(Path.Combine(Repo, "a.txt"), "tôi sửa\r\n");
@@ -346,11 +347,96 @@ public class WorkspaceTests : IDisposable
     [Fact] public async Task Agent_commit_still_in_diff()
     {
         await Init("false");
-        var ws = await Workspace.CreateIsolatedAsync(Repo, Path.Combine(_root, "wt"));
+        using var ws = await Workspace.CreateIsolatedAsync(Repo, Path.Combine(_root, "wt"));
         File.WriteAllText(Path.Combine(ws.WorkDir, "n.txt"), "x\n");
         await Workspace.GitAsync(ws.WorkDir, null, "add", "-A");
         await Workspace.GitAsync(ws.WorkDir, null, "commit", "-m", "ai");
         Assert.Contains("n.txt", await ws.DiffAsync());
+    }
+
+    [Fact] public async Task Select_literal_paths_and_preserve_bytes()
+    {
+        await Init("false");
+        using var ws = await Workspace.CreateIsolatedAsync(Repo, Path.Combine(_root, "wt"));
+        const string name = "ảnh [1] lạ.txt";
+        byte[] bytes = [0xff, 0xe9, 10, 0xfe];
+        File.WriteAllBytes(Path.Combine(ws.WorkDir, name), bytes);
+        File.WriteAllText(Path.Combine(ws.WorkDir, "ảnh 1 lạ.txt"), "giữ lại");
+        File.WriteAllText(Path.Combine(ws.WorkDir, "a.txt"), "đổi\r\n");
+        File.WriteAllBytes(Path.Combine(ws.WorkDir, "bin.dat"), [0, 1]);
+        File.Delete(Path.Combine(ws.WorkDir, "sub", "del.txt"));
+        var files = await ws.ChangesAsync();
+        Assert.Contains(files, x => x.Path == "bin.dat" && x.Binary);
+        Assert.Contains(files, x => x.Path == name && x.Kind == ChangeKind.Added && x.Added == 2);
+        Assert.Contains(files, x => x.Kind == ChangeKind.Deleted && x.Removed == 1);
+        Assert.Contains(files, x => x.Kind == ChangeKind.Modified && x.Removed == 3);
+        Assert.DoesNotContain("giữ lại", await ws.DiffAsync(name));
+        Assert.NotNull(await ws.ApplyAsync([]));
+        Assert.NotNull(await ws.ApplyAsync(["sub"]));
+        Assert.Null(await ws.ApplyAsync([name, "sub/del.txt", "a.txt"]));
+        Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(Repo, name)));
+        Assert.False(File.Exists(Path.Combine(Repo, "ảnh 1 lạ.txt")));
+        Assert.False(File.Exists(Path.Combine(Repo, "sub", "del.txt")));
+        Assert.Equal("đổi\r\n", File.ReadAllText(Path.Combine(Repo, "a.txt")));
+    }
+
+    [Fact] public async Task Long_selection_checks_all_batches_before_applying()
+    {
+        await Init("false");
+        using var ws = await Workspace.CreateIsolatedAsync(Repo, Path.Combine(_root, "wt"));
+        var paths = Enumerable.Range(0, 240).Select(i => $"{i:D3} {new string('x', 145)}.txt").ToArray();
+        foreach (var path in paths) File.WriteAllText(Path.Combine(ws.WorkDir, path), "ok");
+        File.WriteAllText(Path.Combine(ws.WorkDir, "a.txt"), "AI\r\n");
+        File.WriteAllText(Path.Combine(Repo, "a.txt"), "xung đột\r\n");
+        Assert.NotNull(await ws.ApplyAsync([.. paths, "a.txt"]));
+        Assert.False(File.Exists(Path.Combine(Repo, paths[0])));
+        Assert.Null(await ws.ApplyAsync(paths));
+        Assert.All(paths, p => Assert.True(File.Exists(Path.Combine(Repo, p))));
+        Assert.Equal("xung đột\r\n", File.ReadAllText(Path.Combine(Repo, "a.txt")));
+    }
+
+    [Fact] public async Task Recovery_validates_metadata_and_excludes_active_copy()
+    {
+        await Init("false");
+        var storage = Path.Combine(_root, "wt");
+        using var ws = await Workspace.CreateIsolatedAsync(Path.Combine(Repo, "sub"), storage, "việc");
+        var json = ws.WorktreeRoot + ".json";
+        File.WriteAllText(Path.Combine(ws.WorkDir, "x"), "y");
+        Assert.Null(await Workspace.OpenAsync(storage, json));
+        ws.Dispose();
+        var original = File.ReadAllText(json);
+        File.WriteAllText(json, "{");
+        Assert.Empty(await Workspace.DiscoverAsync(storage));
+        var bad = new Workspace
+        {
+            Isolated = true, WorktreeRoot = Repo, WorkDir = Repo, RepoRoot = Repo,
+            ProjectDir = Repo, BaseCommit = ws.BaseCommit
+        };
+        AtomicJson.Write(json, new WorkspaceMetadata(bad, "sai"));
+        Assert.Null(await Workspace.OpenAsync(storage, json));
+        File.WriteAllText(json, original);
+        Assert.Null(await Workspace.OpenAsync(Repo, json));
+        Assert.Equal("việc", Assert.Single(await Workspace.DiscoverAsync(storage)).Request);
+        using var reopened = (await Workspace.OpenAsync(storage, json))!.Workspace;
+        Assert.Null(await Workspace.OpenAsync(storage, json));
+        Assert.Contains("sub/x", await reopened.DiffAsync());
+        await reopened.RemoveAsync();
+        Assert.False(File.Exists(json));
+        Assert.False(File.Exists(ws.WorktreeRoot + ".lock"));
+    }
+
+    [Fact] public void Read_history_and_legacy_log()
+    {
+        var store = new HistoryStore(_root);
+        var log = store.CreateLog();
+        var run = new RunHistory(DateTimeOffset.Now, TimeSpan.FromSeconds(3), Repo, TeamMode.Single, "việc", "Đã dừng", "dừng", 0.1);
+        store.Save(log, run);
+        File.WriteAllText(Path.ChangeExtension(store.CreateLog(), ".json"), "{");
+        var legacy = store.CreateLog();
+        var entries = store.Read();
+        Assert.Equal(2, entries.Count);
+        Assert.Contains(entries, x => x.Run == run);
+        Assert.Contains(entries, x => x.LogPath == legacy && x.Run == null);
     }
 
     [Fact] public async Task File_list_git_and_plain()

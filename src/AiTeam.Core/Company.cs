@@ -182,7 +182,7 @@ public partial class TeamRunner
         {
             var diff = await ws.DiffAsync();
             if (ws.Isolated && diff.Length == 0) return new(Outcome.Failed, "Nhân viên không tạo ra thay đổi nào.");
-            var shown = ws.Isolated ? Cut(diff, MaxDiffChars) : "(project không có git, hãy đọc trực tiếp các file nêu trong báo cáo)";
+            var shown = ws.Isolated ? Cut(Workspace.SummarizeBinaryDiff(diff), MaxDiffChars) : "(project không có git, hãy đọc trực tiếp các file nêu trong báo cáo)";
             var reviews = await ReviewAsync($"Review lần {round + 1}", task, plan, writers, reports, shown, ws, o, ct);
             foreach (var (s, a) in reviews) onStage($"Review của {s.Title} ({CliLocator.Name(s.Agent)})", a.Result.Text);
             var failed = reviews.Where(x => !IsApproved(x.Answer.Result.Text)).ToList();
@@ -207,7 +207,8 @@ public partial class TeamRunner
                 return reviews.Count == 0 ? new(Outcome.NotReviewed, "Code đã viết nhưng không ai review được.")
                     : new(Outcome.Approved, $"Đã review đạt ({names}), giám đốc chưa xem lại được.");
 
-            if (round >= o.MaxFixRounds) return new(Outcome.NotApproved, "Đã hết số vòng sửa mà vẫn còn góp ý.");
+            if (round >= o.MaxFixRounds) return new(Outcome.NotApproved, "Đã hết số vòng sửa mà vẫn còn góp ý.",
+                NextBrief: verdict?.Verdict.Brief);
 
             var fixer = catalog.Find(verdict?.Verdict.Staff) is { CanWrite: true } chosen ? chosen
                 : catalog.Find(writers[^1].EscalateTo) ?? writers[^1];

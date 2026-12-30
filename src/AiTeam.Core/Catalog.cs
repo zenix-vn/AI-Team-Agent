@@ -132,8 +132,27 @@ public class ModelCatalog
     public static ModelCatalog FromJson(string text)
     {
         var c = JsonSerializer.Deserialize<ModelCatalog>(text, Json) ?? throw new JsonException("File rỗng");
+        if (c.Staff == null || c.Models == null || c.Order == null || c.Routes == null ||
+            c.Order.Values.Any(x => x == null) ||
+            c.Routes.Values.Any(x => x == null || x.Values.Any(l => l == null || l.Any(string.IsNullOrWhiteSpace))))
+            throw new JsonException("Danh sách nhân sự, model và tuyến chọn AI không được null hoặc chứa ô trống.");
+        if (c.Models.Any(m => string.IsNullOrWhiteSpace(m?.Id)))
+            throw new JsonException("Mỗi model cần có Id.");
+        if (c.Models.GroupBy(m => (m.Agent, m.Id.ToUpperInvariant())).Any(g => g.Count() > 1))
+            throw new JsonException("Trùng Id model trong cùng một AI.");
         var d = Default();
         if (c.Staff.Count == 0) c.Staff = d.Staff;
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < c.Staff.Count; i++)
+        {
+            var s = c.Staff[i];
+            if (string.IsNullOrWhiteSpace(s?.Id)) throw new JsonException($"Nhân sự thứ {i + 1} thiếu Id.");
+            if (!ids.Add(s.Id.Trim())) throw new JsonException($"Trùng Id nhân sự: {s.Id}.");
+            c.Staff[i] = s with { Id = s.Id.Trim(), Backup = s.Backup ?? [], Title = s.Title ?? s.Id,
+                Model = s.Model ?? "", Effort = s.Effort ?? "", Duties = s.Duties ?? "" };
+        }
+        if (!c.Staff.Skip(1).Any(s => s.CanWrite))
+            throw new JsonException("Cần ít nhất một nhân viên ngoài giám đốc có quyền sửa file (CanWrite).");
         foreach (var (r, o) in d.Order) c.Order.TryAdd(r, o);
         foreach (var (a, roles) in d.Routes)
         {

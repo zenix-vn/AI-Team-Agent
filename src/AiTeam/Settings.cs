@@ -6,10 +6,12 @@ namespace AiTeam;
 
 public class Settings
 {
-    public static readonly string Dir = Path.Combine(
+    /// <summary>Đặt AITEAM_DATA_DIR để dùng một bộ dữ liệu riêng, ví dụ khi chạy thử.</summary>
+    public static readonly string Dir = Environment.GetEnvironmentVariable("AITEAM_DATA_DIR") is { } dir && Path.IsPathFullyQualified(dir) ? dir : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AiTeam");
     static string FilePath => Path.Combine(Dir, "settings.json");
 
+    public string Theme { get; set; } = "System";
     public string Project { get; set; } = "";
     public List<string> Recent { get; set; } = [];
     public List<AgentKind> Disabled { get; set; } = [];
@@ -30,10 +32,10 @@ public class Settings
     public void Save()
     {
         Directory.CreateDirectory(Dir);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        AtomicJson.Write(FilePath, this);
     }
 
-    public IEnumerable<string> KnownProjects()
+    public IEnumerable<string> KnownProjects(bool includeRecent = true)
     {
         var hub = new List<string>();
         try
@@ -42,7 +44,7 @@ public class Settings
             foreach (var p in doc.RootElement.GetProperty("projects").EnumerateArray())
                 if (p.GetProperty("path").GetString() is { } path) hub.Add(path);
         }
-        catch (Exception e) when (e is IOException or JsonException or KeyNotFoundException or UnauthorizedAccessException or ArgumentException) { }
-        return Recent.Concat(hub).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists);
+        catch (Exception e) when (e is IOException or JsonException or KeyNotFoundException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { }
+        return (includeRecent ? Recent : Enumerable.Empty<string>()).Concat(hub).Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists);
     }
 }

@@ -19,9 +19,14 @@ public record TeamOptions(
 /// <summary>Approved: mọi reviewer trả lời được đều đạt. NotApproved: hết vòng sửa mà còn góp ý. NotReviewed: không có ai review.</summary>
 public enum Outcome { Answered, Approved, NotApproved, NotReviewed, Failed }
 
-public record TeamResult(Outcome Outcome, string Summary);
+/// <summary>NextBrief: chỉ đạo của giám đốc còn chưa làm khi hết vòng sửa.</summary>
+public record TeamResult(Outcome Outcome, string Summary, double? EstimatedUsd = null, string? NextBrief = null);
 
-public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEvent> onAgent, Action<string, string> onStage)
+public enum StepState { Running, Completed, Failed, Canceled }
+public record StepProgress(int Id, string Step, AgentKind Agent, string Model, StepState State, TimeSpan Duration, double? Usd);
+
+public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEvent> onAgent, Action<string, string> onStage,
+    Action<StepProgress>? onProgress = null)
 {
     public const string Pass = "KET_LUAN: DAT";
     public const string Fix = "KET_LUAN: CAN_SUA";
@@ -30,6 +35,12 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
 
     record Bill(string Step, AgentKind Agent, Pick Pick, Usage Usage, double? Usd);
     record Answer(AgentKind Agent, Pick Pick, AgentResult Result);
+
+    int _nextId;
+    public double? EstimatedUsd
+    {
+        get { lock (_bills) return _bills.Any(b => b.Usd.HasValue) ? _bills.Sum(b => b.Usd ?? 0) : null; }
+    }
 
     readonly List<Bill> _bills = [];
 
@@ -52,6 +63,7 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
 
     public async Task<TeamResult> RunAsync(string task, Workspace ws, TeamOptions o, CancellationToken ct)
     {
+        lock (_bills) _bills.Clear();
         if (o.Available.Count == 0) return new(Outcome.Failed, "Chưa có AI nào sẵn sàng.");
         o = o with { Catalog = o.Catalog ?? ModelCatalog.Default() };
         try
@@ -63,7 +75,7 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
                 var level = o.Level ?? await TriageAsync(task, ws, o, ct);
                 r = o.Mode == TeamMode.AskAll ? await AskAllAsync(task, ws, o, level, ct) : await SingleAsync(task, ws, o, level, ct);
             }
-            return r with { Summary = r.Summary + CostSuffix() };
+            return r with { Summary = r.Summary + CostSuffix(), EstimatedUsd = EstimatedUsd };
         }
         finally { ReportCost(); }
     }
@@ -96,14 +108,29 @@ public partial class TeamRunner(IAgentRunner runner, Action<AgentKind, AgentEven
 
     /// <summary>Đổi link file tuyệt đối trong Markdown thành tên:dòng cho dễ đọc.</summary>
     public static string ShortLinks(string text) =>
-        System.Text.RegularExpressions.Regex.Replace(text, @"\[([^\]]+)\]\(file:///[^)#]*(?:#L(\d+)[^)]*)?\)", m => m.Groups[1].Value + (m.Groups[2].Success ? ":" + m.Groups[2].Value : ""));
+        System.Text.RegularExpressions.Regex.Replace(text, @"\[([^\]]+)\]\((?:file:///|/?[A-Za-z]:[\\/])[^)#]*(?:#L(\d+)[^)]*)?\)", m => m.Groups[1].Value + (m.Groups[2].Success ? ":" + m.Groups[2].Value : ""));
 
     async Task<Answer> Call(string step, AgentKind k, Pick pick, string prompt, Workspace ws, Access access, TeamOptions o,
         CancellationToken ct, string? session = null)
     {
-        var r = await runner.RunAsync(k, new(prompt, ws.WorkDir, access, pick.Model, session, pick.Effort), e => onAgent(k, e), ct);
-        if (r.Usage != Usage.Zero) lock (_bills) _bills.Add(new(step, k, pick, r.Usage, o.Catalog!.Cost(k, pick, r.Usage)));
-        return new(k, pick, r with { Text = ShortLinks(r.Text) });
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var start = new StepProgress(Interlocked.Increment(ref _nextId), step, k, pick.ToString(), StepState.Running, TimeSpan.Zero, null);
+        var state = StepState.Failed;
+        double? cost = null;
+        onProgress?.Invoke(start);
+        try
+        {
+            var r = await runner.RunAsync(k, new(prompt, ws.WorkDir, access, pick.Model, session, pick.Effort), e => onAgent(k, e), ct);
+            if (r.Usage != Usage.Zero)
+            {
+                cost = o.Catalog!.Cost(k, pick, r.Usage);
+                lock (_bills) _bills.Add(new(step, k, pick, r.Usage, cost));
+            }
+            if (r.Ok) state = StepState.Completed;
+            return new(k, pick, r with { Text = ShortLinks(r.Text) });
+        }
+        catch (OperationCanceledException) { state = StepState.Canceled; throw; }
+        finally { onProgress?.Invoke(start with { State = state, Duration = watch.Elapsed, Usd = cost }); }
     }
 
     async Task<List<Answer>> ParallelAsync(string step, IEnumerable<AgentKind> agents, Role role, Level level, string prompt,
